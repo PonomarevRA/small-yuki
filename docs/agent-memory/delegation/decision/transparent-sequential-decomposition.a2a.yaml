@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: delegation.decision.transparent-sequential-decomposition
+kind: decision
+area: delegation
+status: approved
+title: Gate complex Yuki tasks with scope and six explicit questions
+summary: Local Yuki stops unsupported work early and runs fixed roles sequentially after a visible six-question decomposition.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [delegation, local-model, safety, orchestration]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskOrchestrationService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskDecompositionPolicy.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskOrchestrationTests.cs
+related:
+  - delegation.outcome.microtask-analysis
+payload:
+  problem: A weak local model could over-decompose microtasks or present an unsupported task as completed.
+  decision: Make scope deterministic, ask six explicit questions only for complex tasks, publish fixed role duties, and execute roles sequentially.
+  rationale: The visible pipeline reduces unsupported claims while preserving local-model token and context limits.
+  consequences:
+    - Unsupported authority is escalated before a model request.
+    - Simple tasks use one bounded worker response.
+    - UI clients can render decomposition from the structured result without exposing private reasoning.

@@ -1,0 +1,6 @@
+{
+  "alias": "small-yuki-local",
+  "fileName": "Qwen_Qwen3.5-4B-Q4_K_M.gguf",
+  "source": "https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF",
+  "sha256": "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983"
+}

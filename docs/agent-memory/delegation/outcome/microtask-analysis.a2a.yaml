@@ -1,0 +1,23 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.microtask-analysis
+kind: outcome
+area: delegation
+status: completed
+title: Position Yuki as a bounded local microtask processor
+summary: The safe token-saving path is deterministic routing and small structured handoffs; broad coding remains with Codex or Cursor.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [delegation, local-model, mcp, tokens]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Transport/Mcp/YukiMcpTools.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskOrchestrationService.cs
+  - kind: document
+    ref: docs/analysis/local-model-delegation-roadmap.md
+related:
+  - workspace-app-builder.decision.one-time-template-plan
+payload:
+  change: Analysed existing tools, queue, UI, roles, and safe local-model boundaries with architect, developer, and UI/QA reviews.
+  result: P0 is router, context packer, read-only schema-skills, shared admission control, and privacy-preserving metrics.
+  next_action: Implement and measure P0 before adding autonomous coding or persistent background execution.

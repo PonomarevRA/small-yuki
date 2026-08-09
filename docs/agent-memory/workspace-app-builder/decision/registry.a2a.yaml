@@ -1,0 +1,29 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: workspace-app-builder
+kind: decision
+objects:
+  - id: workspace-app-builder.decision.safe-file-batch
+    title: Apply small application files through a bounded explicit batch
+    status: approved
+    summary: File creation is workspace-only, disabled by default, and requires an approved MCP call.
+    path: safe-file-batch.a2a.yaml
+    tags: [filesystem, mcp, security]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: workspace-app-builder.decision.one-time-template-plan
+    title: Build simple applications from a previewed one-time template plan
+    status: approved
+    summary: Deterministic templates are previewed and applied through a short-lived one-time plan.
+    path: one-time-template-plan.a2a.yaml
+    tags: [filesystem, ui, mcp, templates, security]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: workspace-app-builder.decision.model-assisted-project-lifecycle
+    title: Keep model-assisted app creation bounded by a persistent project lifecycle
+    status: approved
+    summary: Model planning is no-write; protected templates and persistent project chats keep the lifecycle safe.
+    path: model-assisted-project-lifecycle.a2a.yaml
+    tags: [apps, model, projects, persistence, security]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"

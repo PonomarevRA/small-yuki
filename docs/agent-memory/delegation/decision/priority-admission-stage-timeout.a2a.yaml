@@ -1,0 +1,30 @@
+schema: agent-memory-object/v1
+id: delegation.decision.priority-admission-stage-timeout
+kind: decision
+area: delegation
+status: approved
+title: Favor short pending work and return partial results on stage timeout
+summary: Local admission favors short requests without preempting active work; timed-out orchestration reports a safe partial result.
+recorded: "2026-08-09"
+updated: "2026-08-09"
+tags: [delegation, queue, orchestration, timeout]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/InProcessModelAdmission.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskOrchestrationService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/LlamaServerClient.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/PriorityAdmissionAndTimeoutTests.cs
+related:
+  - delegation.decision.transparent-sequential-decomposition
+  - delegation.decision.in-process-admission-private-metrics
+payload:
+  problem: A long orchestration can delay short local work, and a timed-out model stage previously failed without a truthful partial task result.
+  decision: Prioritize pending short work at the host-local admission gate with a bounded short burst; convert one stage timeout into an explicit incomplete result.
+  rationale: Active generations cannot be preempted, but priority at the next admission preserves responsiveness and makes partial completion honest.
+  consequences:
+    - Admission is still in-process and bounded by the configured queue limit.
+    - A pending orchestration stage progresses after at most four short admissions when both classes are queued.
+    - Timeout stops later stages and returns only completed phases plus a fixed timeout reason.

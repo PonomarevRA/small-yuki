@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: delegation.decision.global-behavior-rules-cache
+kind: decision
+area: delegation
+status: approved
+title: Keep global model behaviour rules bounded and centrally applied
+summary: User preferences are revisioned, cached separately from permissions, and applied to every local model request.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [delegation, local-model, settings, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Policy/GlobalBehaviorRulesStore.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/LlamaServerClient.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/GlobalBehaviorRulesTests.cs
+related:
+  - delegation.decision.transparent-sequential-decomposition
+payload:
+  problem: Configurable behaviour is useful, but a weak local model cannot afford large or stale prompt settings.
+  decision: Persist bounded revisioned rules separately from capability policy and append one cached compact context in the central model client.
+  rationale: One integration point covers UI, MCP, ACP, and app design while rules cannot grant authority.
+  consequences:
+    - Settings conflicts are explicit through an expected revision.
+    - Image generation and independent fact verification hand off before a model call.
+    - All runtimes reload the cache when the persistent file changes.

@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.decision.bounded-final-continuations
+kind: decision
+area: conversation-runtime
+status: approved
+title: Compose length-limited final answers in bounded continuations
+summary: Final answers use 2k-token segments and bounded tail-aware continuations instead of silently losing output.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [llama, generation, continuations, history]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskOrchestrationService.cs
+  - kind: config
+    ref: src/SmallYuki.Mcp/Configuration/YukiOptions.cs
+  - kind: config
+    ref: scripts/macos-app-launcher.sh
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskOrchestrationTests.cs
+payload:
+  problem: A 512-token final call could truncate otherwise useful local-model answers.
+  decision: Generate 2048-token final segments and request up to three sequential continuations only after a length finish reason.
+  rationale: The recent tail gives a small model its resume point without injecting persistent chat history or unbounded output.
+  consequences:
+    - A final answer may contain up to four generated segments.
+    - The UI keeps the incomplete marker if the final segment still ends by length.
+    - Standalone launcher and API use the same response-token setting.

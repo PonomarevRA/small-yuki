@@ -1,0 +1,179 @@
+/**
+ * MCP connection configuration and safety presentation.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+.mcp-safety {
+ margin-top:18px;
+ padding:22px;
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ box-shadow:var(--shadow)
+}
+.mcp-safety-heading {
+ display:flex;
+ align-items:start;
+ justify-content:space-between;
+ gap:1rem
+}
+.mcp-safety-heading h2 {
+ margin:.2rem 0 0;
+ font-size:1.2rem
+}
+.mcp-safety>p {
+ max-width:780px;
+ line-height:1.55;
+ color:var(--muted)
+}
+.server-list {
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+ padding:0;
+ margin:16px 0;
+ list-style:none
+}
+.server-list li {
+ padding:.35rem .6rem;
+ border:1px solid var(--line);
+ border-radius:999px;
+ background:#fbfcff;
+ color:#44506a;
+ font:700 .78rem ui-monospace,SFMono-Regular,Menlo,monospace
+}
+.permission-grid {
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:12px;
+ margin:18px 0
+}
+.permission-grid article {
+ padding:14px;
+ border:1px solid var(--line);
+ border-radius:9px;
+ background:#fbfcff
+}
+.permission-grid h3 {
+ margin:0 0 .45rem;
+ font-size:.92rem
+}
+.permission-grid p {
+ margin:0;
+ color:var(--muted);
+ font-size:.88rem;
+ line-height:1.5
+}
+.mcp-configuration {
+ margin-top:18px;
+ padding:22px;
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ box-shadow:var(--shadow)
+}
+.mcp-configuration-heading,.inline-actions,.mcp-editor-header {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px
+}
+.mcp-configuration-heading h2 {
+ margin:.2rem 0 0;
+ font-size:1.2rem
+}
+.mcp-configuration>p {
+ max-width:780px;
+ line-height:1.55;
+ color:var(--muted)
+}
+.mcp-preset {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:14px;
+ margin:18px 0;
+ padding:14px;
+ border:1px solid #cfcaff;
+ border-radius:9px;
+ background:#f5f3ff
+}
+.mcp-preset div {
+ display:grid;
+ gap:4px
+}
+.mcp-preset span {
+ color:#4f5364;
+ font-size:.88rem;
+ line-height:1.45
+}
+.mcp-configuration-list {
+ display:grid;
+ gap:14px
+}
+.mcp-configuration-empty {
+ margin:0;
+ padding:14px;
+ border:1px dashed var(--line);
+ border-radius:9px
+}
+.mcp-server-editor {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:13px;
+ margin:0;
+ padding:16px;
+ border:1px solid var(--line);
+ border-radius:10px
+}
+.mcp-editor-header {
+ grid-column:1/-1
+}
+.mcp-editor-header h3 {
+ margin:0;
+ font-size:1rem
+}
+.mcp-field {
+ display:grid;
+ gap:5px;
+ min-width:0
+}
+.mcp-field-title {
+ font-size:.88rem;
+ font-weight:720
+}
+.mcp-field input,.mcp-field textarea {
+ width:100%;
+ padding:.58rem;
+ border:1px solid #cfd6e4;
+ border-radius:8px;
+ background:#fbfcff;
+ font:inherit;
+ color:var(--ink)
+}
+.mcp-field textarea {
+ resize:vertical;
+ min-height:52px
+}
+.mcp-field input:focus,.mcp-field textarea:focus {
+ outline:2px solid #b6b0ff;
+ outline-offset:1px;
+ border-color:var(--accent);
+ background:#fff
+}
+.mcp-field small {
+ color:var(--muted);
+ font-size:.78rem;
+ line-height:1.4
+}
+.mcp-runtime-profile {
+ grid-column:1/-1;
+ margin:0;
+ padding:10px 12px;
+ border-left:3px solid #5546e8;
+ border-radius:0 7px 7px 0;
+ background:#f3f1ff;
+ color:#454064;
+ font-size:.84rem;
+ line-height:1.45
+}

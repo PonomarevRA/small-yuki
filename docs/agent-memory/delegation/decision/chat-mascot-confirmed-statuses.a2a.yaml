@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: delegation.decision.chat-mascot-confirmed-statuses
+kind: decision
+area: delegation
+status: approved
+title: Keep the chat mascot decorative and driven by confirmed UI states
+summary: A local sprite mascot stays in document flow and never presents animation as model reasoning or evidence.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [ui, mascot, accessibility, local]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/ui-kit.css
+  - kind: document
+    ref: docs/reviews/chat-mascot-ui-qa.md
+related:
+  - delegation.decision.transparent-sequential-decomposition
+payload:
+  problem: A mascot can obstruct chat controls or imply unverified hidden model activity.
+  decision: Place one local sprite in a responsive grid and map it only to submit, confirmed response, and error states.
+  rationale: Decorative feedback preserves truthful API status, keyboard access, and reduced-motion support.
+  consequences:
+    - The sprite is aria-hidden and has no live status text.
+    - Animation pauses outside Chat, in hidden tabs, and with reduced motion.
+    - Responsive layout moves the mascot below the composer rather than overlaying it.

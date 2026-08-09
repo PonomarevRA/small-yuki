@@ -1,0 +1,172 @@
+/**
+ * Design tokens, layout shell, navigation and accessibility primitives.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+:root {
+ --ink:#172033;
+ --muted:#657086;
+ --line:#d9dfeb;
+ --surface:#fff;
+ --canvas:#f6f8fc;
+ --accent:#5546e8;
+ --accent-ink:#fff;
+ --success:#057a55;
+ --danger:#bd283f;
+ --shadow:0 10px 32px rgba(31,42,68,.08);
+ font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ color:var(--ink);
+ background:var(--canvas)
+}
+
+* {
+ box-sizing:border-box
+}
+body {
+ margin:0;
+ min-width:320px
+}
+.skip-link {
+ position:absolute;
+ top:-5rem;
+ left:1rem;
+ background:var(--ink);
+ color:white;
+ padding:.7rem;
+ z-index:10
+}
+.skip-link:focus {
+ top:1rem
+}
+.app-shell {
+ min-height:100vh;
+ display:grid;
+ grid-template-columns:240px minmax(0,1fr);
+ grid-template-rows:64px 1fr
+}
+.topbar {
+ grid-column:1/-1;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:0 28px;
+ background:rgba(255,255,255,.9);
+ border-bottom:1px solid var(--line);
+ backdrop-filter:blur(12px);
+ position:sticky;
+ top:0;
+ z-index:4
+}
+.brand {
+ display:flex;
+ align-items:center;
+ gap:.65rem;
+ color:var(--ink);
+ font-weight:760;
+ font-size:1.1rem;
+ text-decoration:none
+}
+.brand-mark {
+ display:grid;
+ place-items:center;
+ width:28px;
+ height:28px;
+ border-radius:9px;
+ background:var(--accent);
+ color:#fff;
+ font-family:ui-monospace,monospace;
+ font-weight:800
+}
+.runtime-state {
+ display:flex;
+ gap:.45rem;
+ align-items:center;
+ color:var(--muted);
+ font-size:.87rem
+}
+.runtime-state.is-ready .status-dot {
+ background:var(--success)
+}
+.runtime-state.is-offline .status-dot {
+ background:var(--danger)
+}
+.sidebar {
+ padding:22px 14px;
+ border-right:1px solid var(--line);
+ background:#fbfcff;
+ display:flex;
+ flex-direction:column;
+ justify-content:space-between
+}
+.navigation {
+ display:grid;
+ gap:5px
+}
+.navigation a {
+ padding:10px 12px;
+ border-radius:9px;
+ color:#4d5970;
+ text-decoration:none;
+ font-weight:600;
+ font-size:.92rem
+}
+.navigation a:hover,.navigation a[aria-current="page"] {
+ background:#edeafe;
+ color:#3f32ca
+}
+.navigation a span {
+ display:inline-block;
+ width:25px;
+ color:inherit
+}
+.sidebar-note {
+ font-size:.78rem;
+ line-height:1.6;
+ color:var(--muted);
+ padding:8px 12px;
+ margin:0
+}
+.main-content {
+ width:min(100%,1100px);
+ padding:48px clamp(24px,5vw,72px);
+ margin:auto
+}
+.view-heading {
+ display:flex;
+ gap:1rem;
+ align-items:start;
+ justify-content:space-between;
+ margin-bottom:28px
+}
+.view-heading h1 {
+ margin:.2rem 0 .45rem;
+ font-size:clamp(1.7rem,3vw,2.35rem);
+ letter-spacing:-.04em
+}
+.view-heading p {
+ max-width:690px;
+ margin:0;
+ color:var(--muted);
+ line-height:1.55
+}
+.eyebrow {
+ font-weight:700;
+ font-size:.78rem!important;
+ letter-spacing:.08em;
+ text-transform:uppercase;
+ color:var(--accent)!important
+}
+.sr-only {
+ position:absolute;
+ width:1px;
+ height:1px;
+ padding:0;
+ margin:-1px;
+ overflow:hidden;
+ clip:rect(0,0,0,0);
+ white-space:nowrap;
+ border:0
+}
+.sidebar-note {
+ margin-top:auto
+}

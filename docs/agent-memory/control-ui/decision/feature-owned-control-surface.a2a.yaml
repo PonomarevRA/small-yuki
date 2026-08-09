@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: control-ui.decision.feature-owned-control-surface
+kind: decision
+area: control-ui
+status: approved
+title: Keep Control routes and styles feature-owned behind stable entrypoints
+summary: Program composes feature route mappings while stable UI-kit and HTTP contracts remain unchanged.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [control, ui, routes, maintainability]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/Program.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Features
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/ui-kit.css
+  - kind: document
+    ref: docs/reviews/global-project-review-2026-08-08.md
+payload:
+  problem: Control routes and the CSS kit were concentrated in files that were difficult to review safely.
+  decision: Keep Program and ui-kit.css as stable entrypoints and delegate implementation to feature-owned mappings and style sheets.
+  rationale: The change separates ownership without changing browser URLs, DTOs, selectors, or trusted runtime boundaries.
+  consequences:
+    - New Control routes belong to one feature mapping.
+    - Existing UI consumers keep the same CSS entry URL.
+    - Safety-sensitive MCP and history refactors require separate contract coverage.

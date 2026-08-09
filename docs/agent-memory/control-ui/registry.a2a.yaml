@@ -1,0 +1,7 @@
+schema: agent-memory-area-registry/v1
+version: 1
+area: control-ui
+kinds:
+  - kind: decision
+    summary: Stable ownership and public contracts for the local Control UI.
+    path: decision/registry.a2a.yaml

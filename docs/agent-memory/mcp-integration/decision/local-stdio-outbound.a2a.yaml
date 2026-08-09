@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: mcp-integration.decision.local-stdio-outbound
+kind: decision
+area: mcp-integration
+status: approved
+title: Keep outbound MCP local, explicit, and disabled by default
+summary: Yuki calls only configured local stdio tools after an explicit external request.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [mcp, security, stdio]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/ApprovedMcpClientManager.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/McpClientSafetyTests.cs
+  - kind: document
+    ref: docs/mcp-client-design.md
+payload:
+  problem: A small local model must not gain implicit network, shell, or unreviewed MCP access.
+  decision: Use only configured local stdio executables, a global disabled-by-default policy, exact tool allowlists, and explicit approved requests.
+  rationale: This keeps the .NET controller as the authority and avoids automatic model tool-calling.
+  consequences:
+    - HTTP, SSE, and automatic role-pipeline tool calls are not supported.
+    - Users must trust every configured local executable.
+    - macOS stores the persistent configuration outside the app bundle.

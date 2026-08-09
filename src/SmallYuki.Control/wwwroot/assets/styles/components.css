@@ -1,0 +1,240 @@
+/**
+ * Reusable controls, surfaces, cards and content primitives.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+.status-dot {
+ width:8px;
+ height:8px;
+ border-radius:50%;
+ background:#f59e0b
+}
+.button {
+ background:var(--accent);
+ color:var(--accent-ink);
+ border:0;
+ border-radius:9px;
+ padding:.68rem 1rem;
+ font:inherit;
+ font-weight:700;
+ cursor:pointer;
+ white-space:nowrap
+}
+.button:hover {
+ background:#4134c5
+}
+.button:disabled {
+ opacity:.55;
+ cursor:not-allowed
+}
+.button-secondary {
+ background:var(--surface);
+ color:var(--ink);
+ border:1px solid var(--line)
+}
+.button-secondary:hover {
+ background:#f0f2f8
+}
+.empty-state {
+ min-height:310px;
+ display:grid;
+ align-content:center;
+ justify-items:center;
+ text-align:center;
+ gap:.45rem;
+ color:var(--muted)
+}
+.empty-state strong {
+ color:var(--ink);
+ font-size:1.05rem
+}
+textarea {
+ display:block;
+ width:100%;
+ resize:vertical;
+ min-height:76px;
+ border:1px solid transparent;
+ border-radius:8px;
+ padding:.6rem;
+ font:inherit;
+ color:var(--ink);
+ background:#f5f6fa;
+ outline:none
+}
+textarea:focus {
+ border-color:#9c94f6;
+ background:#fff
+}
+.card-grid {
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:16px
+}
+.card,.settings-form fieldset,.subsection {
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ padding:20px;
+ box-shadow:var(--shadow)
+}
+.card h2,.subsection h2 {
+ margin:0 0 .7rem;
+ font-size:1.06rem
+}
+.card p {
+ line-height:1.55;
+ color:var(--muted)
+}
+pre {
+ overflow:auto;
+ border-radius:8px;
+ padding:13px;
+ background:#171b29;
+ color:#e7eaff;
+ font-size:.78rem;
+ line-height:1.5
+}
+.muted {
+ color:var(--muted)!important;
+ font-size:.9rem
+}
+.text-link {
+ color:#4538cc;
+ font-weight:700;
+ text-decoration:none
+}
+.settings-form {
+ max-width:720px
+}
+.settings-form fieldset {
+ display:grid;
+ gap:2px;
+ margin:0;
+ border:1px solid var(--line)
+}
+legend {
+ padding:0 .4rem;
+ font-weight:750
+}
+.toggle {
+ display:flex;
+ gap:12px;
+ padding:12px;
+ border-radius:8px;
+ cursor:pointer
+}
+.toggle:hover {
+ background:#f6f5ff
+}
+.toggle input {
+ width:18px;
+ height:18px;
+ margin-top:2px;
+ accent-color:var(--accent)
+}
+.toggle span {
+ display:grid;
+ gap:3px
+}
+.toggle small {
+ color:var(--muted)
+}
+.subsection {
+ margin-top:26px
+}
+.history-list {
+ display:grid;
+ gap:10px
+}
+.history-entry,.visit-list li {
+ padding:14px;
+ border:1px solid var(--line);
+ border-radius:9px;
+ background:#fff
+}
+.history-entry summary {
+ cursor:pointer;
+ font-weight:700
+}
+.history-entry p {
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ line-height:1.5;
+ margin:.65rem 0 0
+}
+.history-entry time,.visit-list time {
+ display:block;
+ margin-top:.45rem;
+ color:var(--muted);
+ font-size:.78rem
+}
+.callout {
+ margin-top:18px;
+ padding:16px;
+ border-left:4px solid var(--accent);
+ background:#eeedff;
+ border-radius:0 9px 9px 0;
+ line-height:1.5
+}
+.status-badge {
+ display:inline-flex;
+ align-items:center;
+ border-radius:999px;
+ padding:.35rem .6rem;
+ font-size:.78rem;
+ font-weight:750;
+ white-space:nowrap
+}
+.status-badge-neutral {
+ color:#44506a;
+ background:#eef1f6;
+ border:1px solid #d8deea
+}
+.status-badge-enabled {
+ color:#075d43;
+ background:#def8eb;
+ border:1px solid #b8e8d2
+}
+.inline-actions {
+ flex-wrap:wrap
+}
+.button-danger {
+ color:#9f1730;
+ border-color:#efb8c3;
+ background:#fff4f6
+}
+.button-danger:hover {
+ background:#ffe3e8
+}
+.button-small {
+ padding:.42rem .65rem;
+ font-size:.8rem
+}
+.form-feedback-error {
+ color:#a3112c
+}
+.subsection-heading {
+ margin-bottom:10px
+}
+.subsection-heading h2 {
+ margin:0
+}
+.text-button {
+ padding:0;
+ border:0;
+ border-bottom:1px dashed currentColor;
+ background:transparent;
+ color:#4538cc;
+ font:inherit;
+ font-weight:700;
+ cursor:pointer;
+ text-align:left
+}
+.text-button:hover {
+ color:#2f238d
+}
+.text-button:focus-visible {
+ outline:2px solid #b6b0ff;
+ outline-offset:3px;
+ border-radius:2px
+}

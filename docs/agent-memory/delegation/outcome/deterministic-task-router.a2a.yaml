@@ -1,0 +1,21 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.deterministic-task-router
+kind: outcome
+area: delegation
+status: completed
+title: Gate local microtasks with an explicit task-card router
+summary: Known bounded task kinds are now accepted deterministically; unknown, oversized, or incomplete cards escalate before model work.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [delegation, router, safety, contracts]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/DelegationRouter.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/DelegationRouterTests.cs
+related:
+  - delegation.outcome.microtask-analysis
+payload:
+  change: Added an explicit task-card contract and deterministic route or escalation before model work.
+  result: The first P0 roadmap item has a tested safety boundary without granting new capabilities.
+  next_action: Connect router cards to context packing, schema skills, telemetry, and the Delegation UI.

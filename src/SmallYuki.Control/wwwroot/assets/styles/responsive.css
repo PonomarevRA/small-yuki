@@ -1,0 +1,127 @@
+/**
+ * Responsive overrides. Keep this last in the entrypoint to preserve cascade priority.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+@media(max-width:760px) {
+ .app-shell {
+ grid-template-columns:1fr;
+ grid-template-rows:60px auto 1fr
+ }
+.topbar {
+ padding:0 18px
+ }
+.sidebar {
+ border-right:0;
+ border-bottom:1px solid var(--line);
+ padding:9px 12px
+ }
+.navigation {
+ display:flex;
+ overflow:auto;
+ gap:3px
+ }
+.navigation a {
+ white-space:nowrap;
+ padding:8px 9px
+ }
+.sidebar-note {
+ display:none
+ }
+.main-content {
+ padding:32px 18px
+ }
+.view-heading,.mcp-safety-heading,.mcp-configuration-heading,.mcp-preset,.subsection-heading,.project-detail-heading {
+ align-items:stretch;
+ flex-direction:column
+ }
+.card-grid,.permission-grid,.mcp-server-editor,.app-builder-layout,.project-layout,.bcs-query-result dl,.safe-config-list {
+ grid-template-columns:1fr
+ }
+.chat-panel {
+ min-height:300px
+ }
+.composer-footer {
+ align-items:end
+ }
+.message-body,.chat-run-status {
+ max-width:96%
+ }
+}
+@media(max-width:760px) {
+ .project-layout {
+ grid-template-columns:1fr
+ }
+.project-detail-heading {
+ align-items:stretch;
+ flex-direction:column
+ }
+}
+@media(max-width:760px) {
+ .behavior-rule-editor {
+ grid-template-columns:1fr
+ }
+.behavior-rule-editor .button {
+ justify-self:start
+ }
+}
+@media(prefers-reduced-motion:reduce) {
+ .chat-mascot-sprite {
+ will-change:auto
+ }
+}
+@media(max-width:980px) {
+ .chat-stage {
+ grid-template-columns:1fr;
+ gap:0
+ }
+.chat-column {
+ grid-row:1
+ }
+.chat-mascot {
+ grid-row:2;
+ justify-items:end;
+ padding:10px 4px 0
+ }
+}
+@media(max-width:760px) {
+ .chat-tree {
+ display:none
+ }
+.chat-context-budget {
+ margin-left:0
+ }
+.context-budget-popover {
+ right:auto;
+ left:0
+ }
+.context-budget-popover::after {
+ right:auto;
+ left:18px
+ }
+}
+@media(max-width:760px) {
+ .message-attachments,.response-truncation {
+ max-width:96%
+ }
+.message-attachment-header {
+ align-items:flex-start;
+ flex-direction:column
+ }
+.message-attachment-actions {
+ flex-wrap:wrap
+ }
+}
+@media(prefers-reduced-motion:reduce) {
+ .chat-run-indicator.is-pending {
+ animation:none
+ }
+}
+@media(max-width:760px) {
+ .chat-run-status {
+ max-width:96%
+ }
+.chat-run-description {
+ max-width:58vw
+ }
+}

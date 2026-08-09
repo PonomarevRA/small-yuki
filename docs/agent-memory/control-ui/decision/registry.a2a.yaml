@@ -1,0 +1,13 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: control-ui
+kind: decision
+objects:
+  - id: control-ui.decision.feature-owned-control-surface
+    title: Keep Control routes and styles feature-owned behind stable entrypoints
+    status: approved
+    summary: Program composes feature route mappings while stable UI-kit and HTTP contracts remain unchanged.
+    path: feature-owned-control-surface.a2a.yaml
+    tags: [control, ui, routes, maintainability]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"

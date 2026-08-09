@@ -1,0 +1,11 @@
+{
+  "llamaBaseUrl": "http://127.0.0.1:8081/v1/",
+  "model": "small-yuki-local",
+  "modelPath": "models/Qwen_Qwen3.5-4B-Q4_K_M.gguf",
+  "dataPath": "data/lancedb",
+  "workspaceRoot": ".",
+  "queueLimit": 16,
+  "llamaContextSize": 8192,
+  "modelProfile": "small",
+  "llamaParallelRequests": 1
+}

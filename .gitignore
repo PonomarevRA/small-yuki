@@ -1,0 +1,11 @@
+bin/
+obj/
+.idea/
+.DS_Store
+
+# Local standalone runtime and private project context.
+models/*.gguf
+data/lancedb/
+logs/
+runtime/
+config/local.json

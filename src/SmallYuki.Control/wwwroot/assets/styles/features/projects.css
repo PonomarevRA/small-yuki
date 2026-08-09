@@ -1,0 +1,52 @@
+/**
+ * Project list, project detail and project-chat presentation.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+.project-layout {
+ display:grid;
+ grid-template-columns:minmax(220px,.72fr) minmax(0,1.4fr);
+ gap:18px;
+ align-items:start
+}
+.project-list {
+ display:grid;
+ gap:10px;
+ margin:0;
+ padding:0;
+ list-style:none
+}
+.project-card,.project-detail {
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ padding:16px;
+ box-shadow:var(--shadow)
+}
+.project-card {
+ display:grid;
+ gap:7px
+}
+.project-card strong {
+ font-size:1rem
+}
+.project-card span {
+ color:var(--muted);
+ font-size:.84rem;
+ line-height:1.45
+}
+.project-card .button {
+ justify-self:start
+}
+.project-detail-heading {
+ display:flex;
+ align-items:start;
+ justify-content:space-between;
+ gap:12px
+}
+.project-detail-heading h2 {
+ margin:.2rem 0 .45rem
+}
+.project-detail-heading p {
+ margin:0
+}

@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: mcp-integration.decision.ui-managed-outbound-config
+kind: decision
+area: mcp-integration
+status: approved
+title: Make outgoing MCP configuration UI-managed and atomically persisted
+summary: The UI edits a local stdio allowlist only after full validation and an atomic write.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [mcp, ui, security, config]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/ApprovedMcpClientManager.cs
+  - kind: document
+    ref: docs/mcp-ui-configuration-design.md
+related:
+  - mcp-integration.decision.local-stdio-outbound
+payload:
+  problem: The UI reports configured MCP status but cannot safely add or edit a local server allowlist.
+  decision: Validate complete drafts, store them with atomic replacement, and keep BCS as a local-stdio preset requiring a command and exact allowlist.
+  rationale: This avoids server discovery, partial configuration, implicit trust, and silent concurrent overwrites.
+  consequences:
+    - Remote transports, inherited environment, and automatic model calls remain excluded.
+    - Revision checks and executable hash pinning remain future hardening work.
+    - A named BCS preset cannot imply that a BCS binary is installed or safe.

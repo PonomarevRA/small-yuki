@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.outcome.fishing-game-template
+kind: outcome
+area: workspace-app-builder
+status: completed
+title: Render a fishing game from a bounded local template
+summary: Sequential Yuki subchats now precede a fixed offline HTML, JS, and inline SVG fishing-game preview.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [apps, game, templates, offline, orchestration]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/FishingGameTemplate.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ModelAssistedAppDesigner.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+  - kind: document
+    ref: docs/analysis/fishing-game-yuki-autonomy.md
+related:
+  - workspace-app-builder.decision.model-assisted-project-lifecycle
+  - workspace-app-builder.decision.one-time-template-plan
+payload:
+  change: Added the fishing-game template and routed it through transparent sequential Yuki roles before deterministic rendering.
+  measurement: 53 unit tests pass; Control build and UI JavaScript syntax checks succeed.
+  result: A safe three-file offline game can be previewed and applied only after separate user approval.
+  next_action: Add another template only with its own capability contract and end-to-end acceptance test.

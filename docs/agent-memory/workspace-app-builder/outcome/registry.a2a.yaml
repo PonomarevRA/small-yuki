@@ -1,0 +1,13 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: workspace-app-builder
+kind: outcome
+objects:
+  - id: workspace-app-builder.outcome.fishing-game-template
+    title: Render a fishing game from a bounded local template
+    status: completed
+    summary: Sequential Yuki subchats now precede a fixed offline HTML, JS, and inline SVG fishing-game preview.
+    path: fishing-game-template.a2a.yaml
+    tags: [apps, game, templates, offline, orchestration]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"

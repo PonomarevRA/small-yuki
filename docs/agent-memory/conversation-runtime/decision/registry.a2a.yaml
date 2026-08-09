@@ -1,0 +1,45 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: conversation-runtime
+kind: decision
+objects:
+  - id: conversation-runtime.decision.verified-chat-attachments
+    title: Attach only verified workspace files to normal chat answers
+    status: approved
+    summary: Normal chat exposes only tokenized, revalidated source-file attachments and truthful truncation reasons.
+    path: verified-chat-attachments.a2a.yaml
+    tags: [chat, attachments, files, safety]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: conversation-runtime.decision.chat-sessions-context-budget
+    title: Keep normal chats isolated and estimate only the next model input
+    status: approved
+    summary: Normal chats are isolated and deletable; context use estimates only the next llama.cpp request.
+    path: chat-sessions-context-budget.a2a.yaml
+    tags: [chat, history, context, ui]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: conversation-runtime.decision.durable-chat-and-safe-config
+    title: Persist UI chat records and expose completeness and safe config context
+    status: approved
+    summary: Chat writes use a stable operation name, llama length stops are explicit, and config context is allowlisted.
+    path: durable-chat-and-safe-config.a2a.yaml
+    tags: [history, chat, config, safety]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: conversation-runtime.decision.bounded-final-continuations
+    title: Compose length-limited final answers in bounded continuations
+    status: approved
+    summary: Final answers use 2k-token segments and bounded tail-aware continuations instead of silently losing output.
+    path: bounded-final-continuations.a2a.yaml
+    tags: [llama, generation, continuations, history]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"
+  - id: conversation-runtime.decision.compact-chat-execution
+    title: Keep orchestration metadata collapsed in the chat transcript
+    status: approved
+    summary: Chat shows one compact execution line; roles and decomposition are opt-in disclosures rather than visible cards.
+    path: compact-chat-execution.a2a.yaml
+    tags: [chat, ui, orchestration, disclosure]
+    recorded: "2026-08-08"
+    updated: "2026-08-08"

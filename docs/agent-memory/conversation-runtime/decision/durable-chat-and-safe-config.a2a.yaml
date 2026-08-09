@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.decision.durable-chat-and-safe-config
+kind: decision
+area: conversation-runtime
+status: approved
+title: Persist UI chat records and expose completeness and safe config context
+summary: Chat writes use a stable operation name, llama length stops are explicit, and config context is allowlisted.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [history, chat, config, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/History/InteractionHistoryStore.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Configuration/LocalYukiConfigurationReader.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+payload:
+  problem: UI reloads filtered chat records while orchestration wrote a different operation, and completion limits were invisible.
+  decision: Write UI requests as chat, keep history append durable, expose length metadata, and allowlist configuration context.
+  rationale: Restores durable chat history and prevents incomplete output or sensitive MCP settings from being misrepresented.
+  consequences:
+    - Existing orchestrated-task records remain readable but are not reclassified.
+    - UI clients should show truncation metadata when present.
+    - Model configuration context excludes MCP command paths and environment values.

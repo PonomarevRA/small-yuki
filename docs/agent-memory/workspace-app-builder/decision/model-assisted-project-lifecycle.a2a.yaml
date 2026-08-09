@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.decision.model-assisted-project-lifecycle
+kind: decision
+area: workspace-app-builder
+status: approved
+title: Keep model-assisted app creation bounded by a persistent project lifecycle
+summary: Three local planning phases create a no-write template preview; applied projects and their chats persist outside the app bundle.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [apps, model, projects, persistence, security]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ModelAssistedAppDesigner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ProjectWorkspaceService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Features/Projects/ProjectEndpointMapping.cs
+related:
+  - workspace-app-builder.decision.one-time-template-plan
+payload:
+  problem: A short-lived deterministic proposal could not provide model-assisted planning, a persistent project view, or a safe project-scoped chat after restart.
+  decision: Model phases produce visible product summaries only; deterministic templates and explicit approval retain ownership of file paths and writes, while metadata/chat persist in the user data root.
+  rationale: This adds useful iteration for a small local model without treating its output as executable code or silently changing an application.
+  consequences:
+    - Project chat advises on a next revision but never writes files.
+    - The preview link is an explicit local file URL for the registered index page.
+    - Rich revision diffs and arbitrary application generation remain future work.

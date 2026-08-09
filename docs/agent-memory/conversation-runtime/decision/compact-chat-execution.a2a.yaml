@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.decision.compact-chat-execution
+kind: decision
+area: conversation-runtime
+status: approved
+title: Keep orchestration metadata collapsed in the chat transcript
+summary: Chat shows one compact execution line; roles and decomposition are opt-in disclosures rather than visible cards.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [chat, ui, orchestration, disclosure]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/ui-kit.css
+  - kind: document
+    ref: CODE_SUMMARY.md
+payload:
+  problem: Per-phase cards made short chat results look like a dashboard and consumed too much vertical space.
+  decision: Render one closed execution disclosure by default and nest complex decomposition behind a second disclosure.
+  rationale: Keeps the conversation readable while retaining API-confirmed execution details for users who request them.
+  consequences:
+    - Simple tasks expose only their compact result and phase count.
+    - Detailed role purposes remain available without model reasoning text.
+    - Failed requests remain a single explicit status line.

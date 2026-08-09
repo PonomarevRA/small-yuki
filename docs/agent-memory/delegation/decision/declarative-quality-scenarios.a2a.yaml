@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: delegation.decision.declarative-quality-scenarios
+kind: decision
+area: delegation
+status: approved
+title: Keep reusable quality scenarios declarative and model-profile bounded
+summary: MCP may persist fixed-stage recipes, but only code-owned prompts run with bounded caller evidence and model-profile budgets.
+recorded: "2026-08-09"
+updated: "2026-08-09"
+tags: [delegation, scenarios, mcp, quality, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioCatalog.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioRunner.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskScenarioTests.cs
+payload:
+  problem: Small models need repeatable review and analysis stages, while remote callers must not register arbitrary prompts or capabilities.
+  decision: Persist only declarative scenarios that select two through five code-owned stages and execute them with caller-owned bounded evidence.
+  rationale: Fixed prompts and model profiles improve quality through short sequential checks without expanding filesystem, shell, network, or MCP authority.
+  consequences:
+    - Built-in scenarios remain immutable; explicit approval is required for registration.
+    - The small profile allows at most four stages of 220 tokens each.
+    - Other agents discover and invoke scenarios through the A2A-over-MCP capability card.

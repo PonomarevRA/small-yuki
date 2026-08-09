@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>small-yuki · локальный ассистент</title>
+  <link rel="stylesheet" href="/assets/ui-kit.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержанию</a>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="?view=chat" data-route="chat" aria-label="small-yuki, чат">
+        <span class="brand-mark" aria-hidden="true">y</span><span>small-yuki</span>
+      </a>
+      <div class="runtime-state" id="runtime-state" aria-live="polite"><span class="status-dot"></span>Проверяю runtime…</div>
+    </header>
+
+    <aside class="sidebar" aria-label="Основная навигация">
+      <nav class="navigation">
+        <a href="?view=chat" data-route="chat"><span aria-hidden="true">◉</span> Чат</a>
+        <a href="?view=builder" data-route="builder"><span aria-hidden="true">⌘</span> Приложения</a>
+        <a href="?view=projects" data-route="projects"><span aria-hidden="true">▣</span> Проекты</a>
+        <a href="?view=history" data-route="history"><span aria-hidden="true">◷</span> История</a>
+        <a href="?view=connect" data-route="connect"><span aria-hidden="true">↗</span> Подключение</a>
+        <a href="?view=settings" data-route="settings"><span aria-hidden="true">⚙</span> Настройки</a>
+        <a href="?view=about" data-route="about"><span aria-hidden="true">i</span> О проекте</a>
+      </nav>
+      <section class="chat-tree" id="chat-sessions" aria-labelledby="chat-sessions-title" hidden>
+        <div class="chat-tree-heading">
+          <h2 id="chat-sessions-title">Чаты</h2>
+          <button class="chat-tree-new" id="new-chat-session" type="button" aria-label="Создать новый чат" title="Новый чат">+</button>
+        </div>
+        <p class="chat-tree-label">Недавние</p>
+        <ol id="chat-session-list" class="chat-session-list" aria-label="Дерево обычных чатов"></ol>
+        <p id="chat-sessions-feedback" class="chat-tree-feedback" role="status" aria-live="polite"></p>
+      </section>
+      <p class="sidebar-note">Только локально<br><code>127.0.0.1:8090</code></p>
+    </aside>
+
+    <main id="main" class="main-content" tabindex="-1">
+      <section class="view" data-view="chat">
+        <div class="view-heading">
+          <div><p class="eyebrow">Локальный диалог</p><h1>Чат с small-yuki</h1><p>Сначала Yuki оценивает объём задачи. Для сложной задачи API возвращает шесть уточняющих пунктов, назначение ролей и их последовательность; для простой — отвечает без лишних этапов. UI показывает только подтверждённую сводку API, а не скрытые рассуждения модели. Сообщения не покидают этот компьютер.</p></div>
+          <button class="button button-secondary" id="refresh-chat" type="button">Обновить историю</button>
+        </div>
+        <div class="chat-stage">
+          <div class="chat-column">
+            <div class="chat-panel" aria-live="polite" aria-label="Сообщения чата">
+              <div id="chat-empty" class="empty-state"><strong>Начните диалог</strong><span>Задайте короткий вопрос, попросите объяснить текст или сделать черновик.</span></div>
+              <ol id="chat-messages" class="message-list"></ol>
+            </div>
+            <form id="chat-form" class="composer">
+              <label class="sr-only" for="chat-input">Сообщение для модели</label>
+              <textarea id="chat-input" rows="3" maxlength="24000" placeholder="Напишите сообщение…" required></textarea>
+              <div class="composer-footer">
+                <span id="chat-help">⌘↵ или Ctrl+Enter — отправить</span>
+                <details class="chat-context-budget" id="chat-context-budget" hidden aria-labelledby="chat-context-budget-title">
+                  <summary><span id="chat-context-budget-title">Контекст</span><strong id="chat-context-budget-summary">Проверяю оценку…</strong></summary>
+                  <div class="context-budget-popover">
+                    <div class="context-budget-meter" role="meter" aria-label="Оценочное использование контекстного бюджета" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="chat-context-budget-fill"></span></div>
+                    <p id="chat-context-budget-recommendation" class="muted"></p>
+                  </div>
+                </details>
+                <button class="button" id="send-message" type="submit">Отправить</button>
+              </div>
+            </form>
+          </div>
+          <aside class="chat-mascot" aria-hidden="true">
+            <div id="chat-mascot-sprite" class="chat-mascot-sprite"></div>
+          </aside>
+        </div>
+      </section>
+
+      <dialog id="delete-chat-session-dialog" class="confirmation-dialog" aria-labelledby="delete-chat-session-title" aria-describedby="delete-chat-session-description">
+        <form method="dialog" id="delete-chat-session-form">
+          <h2 id="delete-chat-session-title">Удалить чат?</h2>
+          <p id="delete-chat-session-description">Будет удалена только выбранная сессия обычного чата и её сообщения. Это действие нельзя отменить.</p>
+          <div class="form-actions"><button class="button button-secondary" value="cancel" type="submit">Отмена</button><button class="button button-danger" id="confirm-delete-chat-session" value="delete" type="submit">Удалить чат</button></div>
+        </form>
+      </dialog>
+
+      <section class="view" data-view="history" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Сохранённые данные</p><h1>История запросов</h1><p>Хранится локально в <code>history.jsonl</code>; показываются последние 100 записей.</p></div><button class="button button-secondary" id="refresh-history" type="button">Обновить</button></div>
+        <ol id="history-list" class="history-list"></ol>
+      </section>
+
+      <section class="view" data-view="builder" hidden>
+        <div class="view-heading">
+          <div><p class="eyebrow">Автономная сборка</p><h1>Создать простое приложение</h1><p>Yuki сначала подготовит небольшой план и список файлов. Ничего не будет записано, пока вы отдельно не подтвердите применение плана.</p></div>
+        </div>
+        <div class="app-builder-layout">
+          <form id="simple-app-form" class="app-builder-form" novalidate>
+            <fieldset>
+              <legend>Задача</legend>
+              <label class="builder-field" for="simple-app-name"><span>Имя проекта</span><input id="simple-app-name" name="projectName" maxlength="48" pattern="[a-z][a-z0-9-]{0,47}" placeholder="weather-card" required><small>Строчные латинские буквы, цифры и дефис. Папка будет создана внутри разрешённого рабочего каталога.</small></label>
+              <label class="builder-field" for="simple-app-template"><span>Шаблон</span><select id="simple-app-template" name="appType" required><option value="checklist">Чек-лист</option><option value="notes">Заметки</option><option value="landing">Стартовая страница</option><option value="fishing-game">Игра «Рыбалка»</option></select><small>Все варианты создают автономную HTML/CSS/JS-страницу без загрузки пакетов или запуска команд.</small></label>
+              <label class="builder-field" for="simple-app-task"><span>Что должно делать приложение</span><textarea id="simple-app-task" name="task" rows="7" maxlength="4000" required placeholder="Например: локальная страница со списком покупок, добавлением и отметкой выполненных задач."></textarea><small>Опишите одну небольшую задачу. Для игры Yuki последовательно выполнит видимые сабчаты по ролям, а затем подготовит фиксированный рабочий шаблон.</small></label>
+            </fieldset>
+            <p class="policy-warning" id="simple-app-policy-warning" role="status">Проверяю политику записи…</p>
+            <div class="form-actions"><button class="button" id="propose-simple-app" type="submit">Подготовить план</button><span id="simple-app-feedback" aria-live="polite"></span></div>
+          </form>
+          <aside class="app-builder-guide" aria-label="Ограничения создания приложений"><h2>Подходит для</h2><ul><li>одной понятной функции;</li><li>до нескольких экранов или простого API;</li><li>локальных данных в памяти или браузере;</li><li>минимальных, читаемых папок и методов.</li></ul><h2>Не делает</h2><ul><li>не запускает shell-команды;</li><li>не устанавливает зависимости;</li><li>не удаляет и не переименовывает файлы;</li><li>не записывает за пределами рабочего каталога.</li></ul></aside>
+        </div>
+        <section class="simple-app-proposal" id="simple-app-proposal" hidden aria-labelledby="simple-app-proposal-title">
+          <div class="mcp-configuration-heading"><div><p class="eyebrow">Предпросмотр</p><h2 id="simple-app-proposal-title">План приложения</h2></div><span class="status-badge status-badge-neutral" id="simple-app-proposal-status">Черновик</span></div>
+          <p id="simple-app-summary" class="proposal-summary"></p>
+          <ol id="simple-app-design-phases" class="phase-trace-list" aria-live="polite"></ol>
+          <ul id="simple-app-warnings" class="proposal-warnings" aria-live="polite"></ul>
+          <ol id="simple-app-files" class="proposal-file-list" aria-live="polite"></ol>
+          <form id="simple-app-apply-form" class="apply-confirmation">
+            <label class="toggle toggle-sensitive"><input id="simple-app-approved" type="checkbox"><span><strong>Я просмотрел(а) этот план и разрешаю создать только перечисленные файлы</strong><small>Разрешение одноразовое: изменения возможны только в пределах рабочего каталога.</small></span></label>
+            <div class="form-actions"><button class="button" id="apply-simple-app" type="submit" disabled>Применить план</button><span id="simple-app-apply-feedback" aria-live="polite"></span></div>
+            <p id="simple-app-project-result" class="muted" hidden></p>
+          </form>
+        </section>
+      </section>
+
+      <section class="view" data-view="projects" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Постоянные проекты</p><h1>Приложения и их чат</h1><p>После применения план становится локальным проектом. Откройте страницу явно или обсудите следующую безопасную ревизию: чат не пишет файлы сам.</p></div><button class="button button-secondary" id="refresh-projects" type="button">Обновить</button></div>
+        <div class="project-layout">
+          <ol id="project-list" class="project-list" aria-live="polite"></ol>
+          <section id="project-detail" class="project-detail" hidden aria-labelledby="project-title">
+            <div class="project-detail-heading"><div><p class="eyebrow">Локальный проект</p><h2 id="project-title">Проект</h2><p id="project-summary" class="muted"></p></div><a id="project-preview-link" class="button button-secondary" href="#" target="_blank" rel="noopener">Открыть страницу</a></div>
+            <p id="project-path" class="muted"></p>
+            <ol id="project-chat-messages" class="message-list project-chat-messages" aria-live="polite"></ol>
+            <form id="project-chat-form" class="composer" novalidate>
+              <label class="sr-only" for="project-chat-input">Сообщение по проекту</label>
+              <textarea id="project-chat-input" rows="3" maxlength="4000" placeholder="Например: предложи следующую простую доработку интерфейса без сервера и пакетов." required></textarea>
+              <div class="composer-footer"><span>Ответ — план следующей ревизии; запись не выполняется автоматически.</span><button class="button" id="send-project-message" type="submit">Обсудить доработку</button></div>
+            </form>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" data-view="connect" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Интеграции</p><h1>Подключить к агенту</h1><p>Для инструментов используйте MCP. ACP-адаптер предназначен для сред, которые умеют запускать локального агента по stdio.</p></div></div>
+        <div class="card-grid">
+          <article class="card"><h2>MCP · рекомендуемый способ</h2><p>Добавьте сервер в конфигурацию вашего агента. Он запускается локально и общается по stdin/stdout.</p><pre><code>{
+  "mcpServers": {
+    "small-yuki": {
+      "command": "dotnet",
+      "args": ["run", "--project", "/путь/к/small-yuki/src/SmallYuki.Mcp"]
+    }
+  }
+}</code></pre><p class="muted">Инструменты: суммаризация, очередь задач, память LanceDB и защищённое чтение файлов.</p></article>
+          <article class="card"><h2>ACP · экспериментально</h2><p>Для совместимой IDE укажите standalone ACP-процесс и отдельный workspace:</p><pre><code>$HOME/Applications/Small\ Yuki.app/Contents/MacOS/small-yuki-acp --workspace /absolute/path/to/workspace</code></pre><p class="muted">Bundle не зависит от проекта: ACP принимает только существующий абсолютный workspace. Он не получает доступ к сети, терминалу или файлам автоматически; действия контролируются политикой small-yuki.</p></article>
+          <article class="card"><h2>Контроль через UI</h2><p>Откройте эту панель перед подключением и включите только нужные возможности. Запись в память отключена по умолчанию.</p><a class="text-link" href="?view=settings" data-route="settings">Открыть настройки →</a></article>
+        </div>
+        <section class="mcp-safety" aria-labelledby="mcp-safety-title">
+          <div class="mcp-safety-heading">
+            <div><p class="eyebrow">Исходящий MCP</p><h2 id="mcp-safety-title">Подключения и разрешения</h2></div>
+            <span class="status-badge status-badge-neutral" id="mcp-client-status">Проверяю…</span>
+          </div>
+          <p id="mcp-client-description">Этот экран показывает подключения, которые <strong>small-yuki</strong> может вызвать как MCP-клиент. Модель не получает доступ к чужим MCP-серверам и не вызывает инструменты автоматически.</p>
+          <ul class="server-list" id="mcp-server-list" aria-live="polite"></ul>
+          <div class="permission-grid">
+            <article><h3>Транспорт</h3><p>Контроллер поддерживает только локальный stdio. URL, HTTP/SSE и Streamable HTTP не поддерживаются.</p></article>
+            <article><h3>Whitelist</h3><p>Контроллер разрешает только явно зарегистрированные серверы и точные имена tools.</p></article>
+            <article><h3>Подтверждение</h3><p>Planner может лишь предложить действие. Контроллер проверяет политику и разрешение до каждого вызова.</p></article>
+          </div>
+          <p class="muted">Входящий MCP остаётся доступен: внешний агент может вызвать инструменты small-yuki. Ни поиск серверов в среде, ни автоматические tool-call здесь не выполняются: ниже пользователь задаёт только доверенные локальные команды и точные tools.</p>
+        </section>
+
+        <section class="mcp-configuration" aria-labelledby="mcp-configuration-title">
+          <div class="mcp-configuration-heading">
+            <div><p class="eyebrow">Локальный allowlist</p><h2 id="mcp-configuration-title">Настроить исходящий MCP</h2></div>
+            <div class="inline-actions"><button class="button button-secondary" id="run-bcs-diagnostics" type="button">Проверить BCS</button><button class="button button-secondary" id="refresh-mcp-configuration" type="button">Обновить</button><button class="button button-secondary" id="add-mcp-server" type="button">Добавить сервер</button></div>
+          </div>
+          <p>Добавьте только знакомый локальный MCP-процесс. Команда запускается напрямую через stdio, без shell и без discovery. Укажите точные имена tools: wildcard, URL и «разрешить всё» не поддерживаются.</p>
+          <div class="mcp-preset" role="note">
+            <div><strong>BCS Gateway</strong><span>Создаёт черновик с <code>bcs-mcp-gateway</code>, аргументом <code>gateway</code> и минимальным runtime-профилем <code>HOME</code>/<code>USER</code>/<code>PATH</code>. Абсолютный путь к command и точные разрешённые tools остаются обязательными.</span></div>
+            <button class="button button-secondary" id="add-bcs-preset" type="button">Добавить BCS Gateway</button>
+          </div>
+          <p class="policy-warning">BCS Gateway или другой дочерний процесс может запускать Docker и обращаться к корпоративным сервисам, keychain либо <code>.env</code>. Добавляйте только binary/script, которому доверяете; Small Yuki не делает его безопасным.</p>
+          <form id="mcp-configuration-form" class="mcp-configuration-form" novalidate>
+            <div id="mcp-configuration-list" class="mcp-configuration-list" aria-live="polite"></div>
+            <div class="form-actions"><button class="button" type="submit">Сохранить MCP-конфигурацию</button><span id="mcp-configuration-feedback" aria-live="polite"></span></div>
+          </form>
+          <p class="muted">Сохранение конфигурации не включает MCP-клиент. Для фактического вызова включите отдельный переключатель «Исходящий MCP-клиент» в настройках. Модель не инициирует вызовы сама.</p>
+          <p class="muted" id="bcs-diagnostics-help">Диагностика BCS запускается только этой явной кнопкой. Если backend её не предоставляет, UI покажет ошибку; автоматическая проверка не выполняется.</p>
+        </section>
+
+        <section class="bcs-query" aria-labelledby="bcs-query-title">
+          <div class="mcp-configuration-heading"><div><p class="eyebrow">Явный MCP-вызов</p><h2 id="bcs-query-title">Запрос в BCS</h2></div><span class="status-badge status-badge-neutral">Только по явному запросу</span></div>
+          <p>Это отдельная операция для доверенного BCS Gateway. В чате также можно написать «Проверь через bcs-mcp: запрос»: тогда Yuki выполнит только этот allowlisted поиск и ответит по возвращённым данным. Обычное сообщение чата внешний MCP не запускает.</p>
+          <form id="bcs-query-form" class="bcs-query-form" novalidate>
+            <label class="builder-field" for="bcs-query-input"><span>Запрос</span><textarea id="bcs-query-input" rows="3" maxlength="2000" placeholder="Например: Найди страницу Confluence о правилах релиза" required></textarea></label>
+            <div class="form-actions"><button class="button" id="run-bcs-query" type="submit">Выполнить BCS-запрос</button><span id="bcs-query-feedback" aria-live="polite"></span></div>
+          </form>
+          <section id="bcs-query-result" class="bcs-query-result" hidden aria-live="polite"><h3>Результат MCP-вызова</h3><dl><div><dt>Сервер</dt><dd id="bcs-result-server">—</dd></div><div><dt>Инструмент</dt><dd id="bcs-result-tool">—</dd></div><div><dt>Источник</dt><dd id="bcs-result-provenance">—</dd></div></dl><p id="bcs-result-truncation" class="response-truncation" hidden role="status"></p><pre id="bcs-result-output"></pre></section>
+        </section>
+      </section>
+
+      <section class="view" data-view="settings" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Безопасность и данные</p><h1>Настройки доступа</h1><p>Изменения применяются ко всем локальным MCP-, ACP- и UI-запросам.</p></div></div>
+        <form id="policy-form" class="settings-form">
+          <fieldset><legend>Разрешённые действия</legend>
+            <label class="toggle"><input id="summarizeEnabled" type="checkbox"><span><strong>Диалог и суммаризация</strong><small>Отправлять текст локальной модели.</small></span></label>
+            <label class="toggle"><input id="extractEnabled" type="checkbox"><span><strong>Извлечение данных</strong><small>Получать задачи, события, контакты или факты.</small></span></label>
+            <label class="toggle"><input id="searchEnabled" type="checkbox"><span><strong>Поиск в памяти</strong><small>Искать ранее сохранённые заметки.</small></span></label>
+            <label class="toggle"><input id="memoryWriteEnabled" type="checkbox"><span><strong>Запись в память</strong><small>Разрешить агентам добавлять заметки в LanceDB.</small></span></label>
+            <label class="toggle"><input id="fileReadEnabled" type="checkbox"><span><strong>Чтение файлов</strong><small>Только текстовые файлы внутри рабочего каталога.</small></span></label>
+            <label class="toggle toggle-sensitive"><input id="fileWriteEnabled" type="checkbox" aria-describedby="file-write-warning"><span><strong>Создание файлов приложений</strong><small>Разрешить только явные операции записи внутри рабочего каталога. По умолчанию выключено.</small></span></label>
+            <p class="policy-warning" id="file-write-warning" role="status">Запись выключена. Yuki может подготовить план и содержимое, но не создаст и не изменит файлы.</p>
+            <label class="toggle"><input id="historyEnabled" type="checkbox"><span><strong>История запросов</strong><small>Сохранять диалоги и операции в локальный журнал.</small></span></label>
+            <label class="toggle"><input id="mcpClientEnabled" type="checkbox"><span><strong>Исходящий MCP-клиент</strong><small>Разрешить только явно вызванные инструменты из локального whitelist.</small></span></label>
+          </fieldset>
+          <div class="form-actions"><button class="button" type="submit">Сохранить настройки</button><span id="policy-feedback" aria-live="polite"></span></div>
+        </form>
+        <section class="subsection behavior-rules" aria-labelledby="behavior-rules-title">
+          <div class="subsection-heading"><div><p class="eyebrow">Краткие инструкции</p><h2 id="behavior-rules-title">Глобальные правила поведения</h2></div></div>
+          <p>Правила применяются к новым запросам во всех локальных интерфейсах Yuki. Они не добавляют модели доступ к сети, инструментам или файлам и не отменяют политики безопасности.</p>
+          <p class="muted" id="behavior-rules-help">Пишите коротко и проверяемо. До 8 правил, до 180 символов каждое; повторяющиеся и пустые строки не сохраняются.</p>
+          <div class="behavior-rule-examples" aria-label="Примеры правил">
+            <span>Быстрые примеры:</span>
+            <button class="text-button" id="add-image-limitation-rule" type="button">Если не могу сгенерировать картинку — скажи об этом явно</button>
+            <button class="text-button" id="add-fact-limitation-rule" type="button">Если факт нельзя проверить — скажи об этом явно</button>
+          </div>
+          <form id="behavior-rules-form" class="behavior-rules-form" novalidate>
+            <div id="behavior-rules-list" class="behavior-rules-list" aria-live="polite"></div>
+            <div class="form-actions"><button class="button button-secondary" id="add-behavior-rule" type="button">+ Добавить правило</button><button class="button" type="submit">Сохранить правила</button><span id="behavior-rules-feedback" aria-live="polite"></span></div>
+          </form>
+        </section>
+        <section class="subsection safe-config" aria-labelledby="safe-config-title">
+          <div class="subsection-heading"><div><p class="eyebrow">Только для просмотра</p><h2 id="safe-config-title">Состояние и безопасная сводка конфигурации</h2></div><button class="button button-secondary" id="refresh-safe-configuration" type="button">Обновить сводку</button></div>
+          <p class="muted">Данные читаются только из локальных status/config endpoint. Эта сводка не запускает MCP-процессы и не показывает command, arguments, рабочие папки, значения переменных окружения или секреты.</p>
+          <p id="safe-config-feedback" class="safe-config-feedback" role="status" aria-live="polite">Проверяю доступные локальные endpoint…</p>
+          <dl id="safe-config-list" class="safe-config-list" aria-live="polite"></dl>
+        </section>
+        <section class="subsection"><h2>История посещений UI</h2><p class="muted">Эта навигация сохраняется только в браузере данного компьютера. Кнопки Назад/Вперёд браузера работают как обычно.</p><ol id="visit-list" class="visit-list"></ol></section>
+      </section>
+
+      <section class="view" data-view="about" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Standalone local AI</p><h1>О small-yuki</h1><p>Небольшой автономный слой для простых задач: он даёт локальной модели безопасные, контролируемые интерфейсы без облачной зависимости.</p></div></div>
+        <div class="card-grid"><article class="card"><h2>Как устроен</h2><p><strong>llama-server</strong> запускает GGUF-модель только на loopback-адресе. <strong>small-yuki</strong> добавляет очередь, политики, MCP, ACP и локальное хранилище LanceDB.</p></article><article class="card"><h2>Где лежат данные</h2><p>При установке macOS-версии: <code>~/Library/Application Support/small-yuki/</code>. Обновление приложения не удаляет память и историю.</p></article><article class="card"><h2>Ограничения</h2><p>4B-модель подходит для кратких текстов и классификации. Она не заменяет большую модель в сложном программировании, планировании или задачах с высокой ценой ошибки.</p></article></div>
+        <p class="callout">Нужны команды установки, обновления и диагностики? Откройте <code>docs/macos-install-and-update.md</code> в репозитории.</p>
+      </section>
+    </main>
+  </div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

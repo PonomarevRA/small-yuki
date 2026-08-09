@@ -1,0 +1,30 @@
+schema: agent-memory-object/v1
+id: delegation.decision.in-process-admission-private-metrics
+kind: decision
+area: delegation
+status: approved
+title: Keep model admission host-local and metrics private by default
+summary: Model serialization is host-local; opt-in bounded metrics and telemetry retain only safe fixed fields, never content.
+recorded: "2026-08-09"
+updated: "2026-08-09"
+tags: [delegation, admission, metrics, privacy]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/InProcessModelAdmission.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/PrivateModelMetrics.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/YukiOperationTelemetry.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+related:
+  - delegation.outcome.microtask-analysis
+payload:
+  problem: Typed HTTP clients could not honestly imply a shared queue, and diagnostics must not retain model content.
+  decision: Register a singleton host admission gate plus default-disabled in-memory metrics and operation telemetry with fixed safe contracts.
+  rationale: This preserves current bounded FIFO semantics while avoiding any claim of cross-process coordination or content telemetry.
+  consequences:
+    - Health status explicitly reports scope as in-process.
+    - A loopback broker is still required for cross-process admission.
+    - Metrics require SMALL_YUKI_PRIVATE_METRICS_ENABLED=true and are lost at process exit.
+    - Operation telemetry retains at most 128 stage/outcome/timing samples and exposes only aggregates through control health.

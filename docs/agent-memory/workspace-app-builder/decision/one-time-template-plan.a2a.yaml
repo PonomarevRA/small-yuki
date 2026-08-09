@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.decision.one-time-template-plan
+kind: decision
+area: workspace-app-builder
+status: approved
+title: Build simple applications from a previewed one-time template plan
+summary: The UI and MCP propose a deterministic three-file app, then apply it once within a short approval window.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [filesystem, ui, mcp, templates, security]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SimpleAppBuilder.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/SimpleAppBuilderTests.cs
+  - kind: document
+    ref: docs/simple-app-builder-design.md
+related:
+  - workspace-app-builder.decision.safe-file-batch
+payload:
+  problem: A small local model needs to make useful simple applications without being trusted to generate or execute an arbitrary project.
+  decision: Support checklist, notes, and landing templates with a previewed, single-use plan that expires after 15 minutes and is written by the bounded workspace batch writer.
+  rationale: Deterministic templates give predictable folders, methods, and a working UI while retaining explicit user control over writes.
+  consequences:
+    - The feature is intentionally not an arbitrary application generator.
+    - No package install, shell, network, deletion, or execution is available.
+    - Future richer application types must keep the propose-then-apply boundary.

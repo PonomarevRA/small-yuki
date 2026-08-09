@@ -1,0 +1,15 @@
+/**
+ * small-yuki UI Kit entrypoint.
+ *
+ * Keep import order stable: the final responsive layer intentionally owns
+ * breakpoint overrides for all feature sheets.
+ */
+
+@import url("./styles/tokens-and-foundation.css");
+@import url("./styles/components.css");
+@import url("./styles/features/chat.css");
+@import url("./styles/features/mcp.css");
+@import url("./styles/features/builder.css");
+@import url("./styles/features/projects.css");
+@import url("./styles/features/settings.css");
+@import url("./styles/responsive.css");

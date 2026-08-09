@@ -1,0 +1,223 @@
+/**
+ * Simple application builder and BCS query result presentation.
+ * Source: former monolithic assets/ui-kit.css.
+ */
+
+.app-builder-layout {
+ display:grid;
+ grid-template-columns:minmax(0,1.45fr) minmax(220px,.75fr);
+ gap:18px;
+ align-items:start
+}
+.app-builder-form fieldset,.app-builder-guide,.simple-app-proposal {
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ padding:20px;
+ box-shadow:var(--shadow)
+}
+.app-builder-form fieldset {
+ display:grid;
+ gap:15px;
+ margin:0
+}
+.builder-field {
+ display:grid;
+ gap:6px
+}
+.builder-field>span {
+ font-size:.9rem;
+ font-weight:720
+}
+.builder-field input,.builder-field select,.builder-field textarea {
+ width:100%;
+ padding:.62rem;
+ border:1px solid #cfd6e4;
+ border-radius:8px;
+ background:#fbfcff;
+ font:inherit;
+ color:var(--ink)
+}
+.builder-field textarea {
+ resize:vertical;
+ min-height:115px
+}
+.builder-field input:focus,.builder-field select:focus,.builder-field textarea:focus {
+ outline:2px solid #b6b0ff;
+ outline-offset:1px;
+ border-color:var(--accent);
+ background:#fff
+}
+.builder-field small {
+ color:var(--muted);
+ font-size:.78rem;
+ line-height:1.45
+}
+.app-builder-form .policy-warning {
+ margin:14px 0 0
+}
+.app-builder-guide {
+ color:var(--muted);
+ line-height:1.5
+}
+.app-builder-guide h2 {
+ margin:0 0 .55rem;
+ color:var(--ink);
+ font-size:1rem
+}
+.app-builder-guide h2:not(:first-child) {
+ margin-top:1.35rem
+}
+.app-builder-guide ul {
+ margin:0;
+ padding-left:1.2rem;
+ display:grid;
+ gap:.38rem
+}
+.simple-app-proposal {
+ margin-top:18px
+}
+.simple-app-proposal h2 {
+ margin:.2rem 0 0;
+ font-size:1.2rem
+}
+.proposal-summary {
+ max-width:780px;
+ line-height:1.55;
+ color:var(--muted)
+}
+.proposal-warnings {
+ display:grid;
+ gap:8px;
+ padding:0;
+ margin:16px 0;
+ list-style:none
+}
+.proposal-warnings li {
+ padding:10px 12px;
+ border-left:3px solid #a76500;
+ border-radius:0 7px 7px 0;
+ background:#fff6df;
+ color:#71500e;
+ font-size:.88rem;
+ line-height:1.45
+}
+.proposal-file-list {
+ display:grid;
+ gap:8px;
+ padding:0;
+ margin:16px 0;
+ list-style:none;
+ counter-reset:proposal-files
+}
+.proposal-file-list li {
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ gap:10px;
+ align-items:start;
+ padding:12px;
+ border:1px solid var(--line);
+ border-radius:9px;
+ background:#fbfcff
+}
+.proposal-file-list li::before {
+ counter-increment:proposal-files;
+ content:counter(proposal-files);
+ display:grid;
+ place-items:center;
+ width:22px;
+ height:22px;
+ border-radius:50%;
+ background:#edeafe;
+ color:#4335c7;
+ font:750 .74rem ui-monospace,SFMono-Regular,Menlo,monospace
+}
+.proposal-file-list code {
+ overflow-wrap:anywhere;
+ font-weight:720
+}
+.proposal-file-list small {
+ display:block;
+ margin-top:4px;
+ color:var(--muted);
+ line-height:1.4
+}
+.apply-confirmation {
+ border-top:1px solid var(--line);
+ padding-top:16px
+}
+.apply-confirmation .toggle {
+ margin:0
+}
+.proposal-complete {
+ border-left-color:var(--success);
+ background:#def8eb;
+ color:#075d43
+}
+.bcs-query {
+ margin-top:18px;
+ padding:22px;
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ box-shadow:var(--shadow)
+}
+.bcs-query>p {
+ max-width:780px;
+ line-height:1.55;
+ color:var(--muted)
+}
+.bcs-query-form {
+ max-width:780px
+}
+.bcs-query-form .builder-field textarea {
+ min-height:82px
+}
+.bcs-query-result {
+ margin-top:18px;
+ padding:16px;
+ border:1px solid #cfcaff;
+ border-radius:10px;
+ background:#f8f7ff
+}
+.bcs-query-result.bcs-query-result-error {
+ border-color:#efb8c3;
+ background:#fff4f6
+}
+.bcs-query-result h3 {
+ margin:0 0 .8rem;
+ font-size:1rem
+}
+.bcs-query-result dl {
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;
+ margin:0
+}
+.bcs-query-result dl div {
+ padding:10px;
+ border:1px solid #ddd9ff;
+ border-radius:8px;
+ background:#fff
+}
+.bcs-query-result-error dl div {
+ border-color:#f3c6cf
+}
+.bcs-query-result dt {
+ font-size:.75rem;
+ font-weight:760;
+ color:var(--muted);
+ text-transform:uppercase;
+ letter-spacing:.05em
+}
+.bcs-query-result dd {
+ margin:.35rem 0 0;
+ font:650 .84rem ui-monospace,SFMono-Regular,Menlo,monospace;
+ overflow-wrap:anywhere
+}
+.bcs-query-result pre {
+ margin:14px 0 0;
+ max-height:360px;
+ white-space:pre-wrap;
+ overflow-wrap:anywhere
+}

@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.decision.chat-sessions-context-budget
+kind: decision
+area: conversation-runtime
+status: approved
+title: Keep normal chats isolated and estimate only the next model input
+summary: Normal chat sessions are separate, deletable records; stored turns are never represented as llama.cpp input.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [chat, history, context, ui]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/Program.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ChatContextBudgetEstimator.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+payload:
+  problem: Users need separate, removable normal chats and a truthful view of whether the next local request fits llama.cpp context.
+  decision: Store chat metadata separately, tag normal history records by chat id, and expose a conservative next-input context estimate.
+  rationale: Existing transcript records are not replayed into the model prompt, so treating them as model context would be misleading.
+  consequences:
+    - Deletion removes only selected operation=chat records and session metadata.
+    - Projects, MCP/ACP records, LanceDB, and other history operations remain untouched.
+    - UI labels the count as an estimate and states that history is not automatically sent.

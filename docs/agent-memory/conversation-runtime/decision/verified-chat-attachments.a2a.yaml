@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.decision.verified-chat-attachments
+kind: decision
+area: conversation-runtime
+status: approved
+title: Attach only verified workspace files to normal chat answers
+summary: Normal-chat file links use durable signed tokens, safe source previews, and distinct incompleteness reasons.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [chat, attachments, files, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/WorkspaceAttachmentService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Program.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+payload:
+  problem: Model text cannot safely be treated as a trusted local file link, while users need downloads and previews for relevant files.
+  decision: Persist only signed-token attachments issued from the normal-chat Scout map, then revalidate policy and file safety for every preview or download.
+  rationale: Tokens avoid exposing arbitrary workspace paths and local source previews prevent HTML or JavaScript execution in the Control origin.
+  consequences:
+    - Only up to five eligible HTML, Markdown, or JavaScript files under 100 KB can attach.
+    - Attachments survive restart but are revoked when their chat is deleted.
+    - UI distinguishes model output limits from locally shortened history without claiming a missing full source exists.

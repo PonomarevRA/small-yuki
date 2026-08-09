@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.decision.safe-file-batch
+kind: decision
+area: workspace-app-builder
+status: approved
+title: Apply small application files through a bounded explicit batch
+summary: File creation is workspace-only, disabled by default, and requires an approved MCP call.
+recorded: "2026-08-08"
+updated: "2026-08-08"
+tags: [filesystem, mcp, security]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Policy/WorkspaceFileWriter.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+  - kind: document
+    ref: docs/workspace-app-builder-design.md
+payload:
+  problem: Agents need to scaffold small local applications without gaining arbitrary filesystem or shell access.
+  decision: Expose one explicit batch writer with a disabled-by-default policy and per-call approved flag.
+  rationale: Batch validation, workspace confinement, and staged atomic file replacement reduce accidental project damage.
+  consequences:
+    - Delete, rename, package installation, command execution, and network access remain unavailable.
+    - Existing files can be overwritten only by an explicit approved batch.
+    - Model-generated plans and UI diff approval remain a future non-mutating planning stage.

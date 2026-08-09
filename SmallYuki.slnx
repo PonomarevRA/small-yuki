@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmallYuki.Acp/SmallYuki.Acp.csproj" />
+    <Project Path="src/SmallYuki.Control/SmallYuki.Control.csproj" />
+    <Project Path="src/SmallYuki.Mcp/SmallYuki.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SmallYuki.Mcp.Tests/SmallYuki.Mcp.Tests.csproj" />
+  </Folder>
+</Solution>

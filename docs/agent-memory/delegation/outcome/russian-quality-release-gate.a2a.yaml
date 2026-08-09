@@ -1,0 +1,21 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.russian-quality-release-gate
+kind: outcome
+area: delegation
+status: completed
+title: Add a deterministic synthetic Russian quality release gate
+summary: Stubbed Russian corpus tests gate output structure, repair, compact safety, escalation, and truncation without a live model.
+recorded: "2026-08-09"
+updated: "2026-08-09"
+tags: [delegation, quality, russian, testing]
+sources:
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/Quality/RussianQualityRegressionTests.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/Quality/SyntheticRussianQualityCorpus.cs
+  - kind: document
+    ref: docs/benchmarks/yuki-russian-quality-regression.md
+payload:
+  change: Added deterministic structural tests over versioned synthetic Russian fixtures and a concise benchmark boundary.
+  result: Summary stability, extraction repair/schema, compact output safety, truthful escalation, and truncation signalling are covered without network or live-model calls.
+  next_action: Run separately approved local-model benchmarks for semantic completeness, language quality, and latency distributions.
