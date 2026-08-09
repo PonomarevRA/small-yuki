@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SmallYuki.Mcp;
 using ModelContextProtocol.Server;
 
+McpLaunchOptions.Apply(args);
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Information);
 

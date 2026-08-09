@@ -137,14 +137,14 @@
       <section class="view" data-view="connect" hidden>
         <div class="view-heading"><div><p class="eyebrow">Интеграции</p><h1>Подключить к агенту</h1><p>Для инструментов используйте MCP. ACP-адаптер предназначен для сред, которые умеют запускать локального агента по stdio.</p></div></div>
         <div class="card-grid">
-          <article class="card"><h2>MCP · рекомендуемый способ</h2><p>Добавьте сервер в конфигурацию вашего агента. Он запускается локально и общается по stdin/stdout.</p><pre><code>{
+          <article class="card"><h2>Входящий MCP · standalone</h2><p>Вручную добавьте standalone-процесс в конфигурацию внешнего агента. Он вызывает инструменты Yuki локально через stdin/stdout; это не настройка исходящих MCP-подключений.</p><pre><code>{
   "mcpServers": {
     "small-yuki": {
-      "command": "dotnet",
-      "args": ["run", "--project", "/путь/к/small-yuki/src/SmallYuki.Mcp"]
+      "command": "$HOME/Applications/Small Yuki.app/Contents/MacOS/small-yuki-mcp",
+      "args": ["--workspace", "/absolute/path/to/workspace"]
     }
   }
-}</code></pre><p class="muted">Инструменты: суммаризация, очередь задач, память LanceDB и защищённое чтение файлов.</p></article>
+}</code></pre><p class="muted">Bundle не зависит от исходного checkout. Workspace должен быть существующей абсолютной папкой. Сервер не получает автоматически контекст IDE, shell, сеть или файлы; доступ определяется политикой small-yuki.</p></article>
           <article class="card"><h2>ACP · экспериментально</h2><p>Для совместимой IDE укажите standalone ACP-процесс и отдельный workspace:</p><pre><code>$HOME/Applications/Small\ Yuki.app/Contents/MacOS/small-yuki-acp --workspace /absolute/path/to/workspace</code></pre><p class="muted">Bundle не зависит от проекта: ACP принимает только существующий абсолютный workspace. Он не получает доступ к сети, терминалу или файлам автоматически; действия контролируются политикой small-yuki.</p></article>
           <article class="card"><h2>Контроль через UI</h2><p>Откройте эту панель перед подключением и включите только нужные возможности. Запись в память отключена по умолчанию.</p><a class="text-link" href="?view=settings" data-route="settings">Открыть настройки →</a></article>
         </div>

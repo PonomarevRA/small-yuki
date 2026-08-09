@@ -35,3 +35,11 @@ objects:
     tags: [mcp, bcs, chat, evidence, safety]
     recorded: "2026-08-08"
     updated: "2026-08-08"
+  - id: mcp-integration.decision.standalone-workspace-argument
+    title: Accept an explicit workspace argument for standalone MCP
+    status: approved
+    summary: Standalone MCP accepts one workspace argument that overrides environment configuration before options load.
+    path: standalone-workspace-argument.a2a.yaml
+    tags: [mcp, workspace, standalone, cli]
+    recorded: "2026-08-09"
+    updated: "2026-08-09"
