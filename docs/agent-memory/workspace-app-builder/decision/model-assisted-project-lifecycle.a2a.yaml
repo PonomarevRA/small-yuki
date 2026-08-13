@@ -2,11 +2,11 @@ schema: agent-memory-object/v1
 id: workspace-app-builder.decision.model-assisted-project-lifecycle
 kind: decision
 area: workspace-app-builder
-status: approved
+status: superseded
 title: Keep model-assisted app creation bounded by a persistent project lifecycle
 summary: Three local planning phases create a no-write template preview; applied projects and their chats persist outside the app bundle.
 recorded: "2026-08-08"
-updated: "2026-08-08"
+updated: "2026-08-09"
 tags: [apps, model, projects, persistence, security]
 sources:
   - kind: code

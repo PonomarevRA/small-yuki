@@ -1,0 +1,30 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.decision.bounded-model-source-preview
+kind: decision
+area: workspace-app-builder
+status: approved
+title: Generate bounded static source before explicit apply
+summary: The model supplies a normalized checked three-file static preview; incomplete or unsafe output neither writes nor silently reverts.
+recorded: "2026-08-09"
+updated: "2026-08-10"
+tags: [apps, model, preview, filesystem, security]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ModelAssistedAppDesigner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SimpleAppBuilder.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+supersedes:
+  - workspace-app-builder.decision.model-assisted-project-lifecycle
+related:
+  - workspace-app-builder.decision.one-time-template-plan
+payload:
+  problem: Model-assisted creation previously wrote a fixed template regardless of the user task.
+  decision: For new apps and explicit project-chat revisions, normalize common aliases and ignore extra model files, then accept only checked index.html, styles.css, and app.js for preview and approval.
+  rationale: The user receives task-specific source while the host retains path, size, network, and write controls.
+  consequences:
+    - Missing, duplicate, or unsafe source still stops with an explicit error and creates no files.
+    - Extra model files and style.css/script.js aliases are not written outside the three-file boundary.
+    - The initial fishing-game option remains a fixed tested template.
+    - Project chat may prepare a three-file revision, but it has no write authority.

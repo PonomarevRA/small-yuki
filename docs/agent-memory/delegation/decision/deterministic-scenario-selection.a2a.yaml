@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: delegation.decision.deterministic-scenario-selection
+kind: decision
+area: delegation
+status: approved
+title: Route chat scenarios without model or storage discovery
+summary: Fixed precedence chooses file preview, built-in slash commands, unique built-in keywords, or orchestration.
+recorded: "2026-08-10"
+updated: "2026-08-10"
+tags: [delegation, scenarios, routing, chat, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioSelector.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioChatService.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskScenarioSelectorTests.cs
+payload:
+  problem: Small models should use scenarios predictably without gaining authority to choose external routes or inspect stored custom definitions.
+  decision: Select project preview, built-in manual commands, unique built-in keywords, then orchestration entirely in deterministic code.
+  rationale: A pure selector is testable and prevents ambiguous or custom automatic routing before any model request.
+  consequences:
+    - Unknown or incomplete slash commands fail closed.
+    - Registered custom scenarios run only through explicit MCP invocation.
+    - Chat scenario runs use at most one profile-headroom corrective review and stop after truncation or failure.

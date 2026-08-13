@@ -67,3 +67,11 @@ objects:
     tags: [delegation, scenarios, mcp, quality, safety]
     recorded: "2026-08-09"
     updated: "2026-08-09"
+  - id: delegation.decision.deterministic-scenario-selection
+    title: Route chat scenarios without model or storage discovery
+    status: approved
+    summary: Fixed precedence chooses file preview, built-in slash commands, unique built-in keywords, or orchestration.
+    path: deterministic-scenario-selection.a2a.yaml
+    tags: [delegation, scenarios, routing, chat, safety]
+    recorded: "2026-08-10"
+    updated: "2026-08-10"

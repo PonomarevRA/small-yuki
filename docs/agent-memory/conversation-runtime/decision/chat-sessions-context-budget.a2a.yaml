@@ -2,11 +2,11 @@ schema: agent-memory-object/v1
 id: conversation-runtime.decision.chat-sessions-context-budget
 kind: decision
 area: conversation-runtime
-status: approved
+status: superseded
 title: Keep normal chats isolated and estimate only the next model input
 summary: Normal chat sessions are separate, deletable records; stored turns are never represented as llama.cpp input.
 recorded: "2026-08-08"
-updated: "2026-08-08"
+updated: "2026-08-13"
 tags: [chat, history, context, ui]
 sources:
   - kind: code

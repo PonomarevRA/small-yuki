@@ -1,5 +1,7 @@
 # Human-ready review: Small Yuki
 
+> Historical review. BCS-specific findings and proposed routes below describe a removed integration, not current Small Yuki behaviour. Since 2026-08-13, BCS is maintained only by the separate `small-yuki-bcs-extension` project; its activation and invocation are outside this repository.
+
 ## Итог
 
 Текущая структура уже читаема для локального MCP-рантайма: есть отдельные

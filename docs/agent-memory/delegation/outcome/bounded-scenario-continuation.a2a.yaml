@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.bounded-scenario-continuation
+kind: outcome
+area: delegation
+status: completed
+title: Complete length-limited scenario stages in bounded parts
+summary: Scenario stages now join up to four local length continuations without new authority and mark exhausted output truthfully.
+recorded: "2026-08-11"
+updated: "2026-08-11"
+tags: [delegation, scenarios, continuation, limits, testing]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioRunner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskScenarioChatService.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskScenarioAutonomyTests.cs
+  - kind: document
+    ref: docs/analysis/yuki-scenario-continuation-test-report-2026-08-11.md
+payload:
+  change: Added bounded length-only continuation aggregation inside one scenario stage and propagated truthful truncation metadata.
+  measurement: Focused continuation tests and the full suite passed after three fixture-driven iterations.
+  result: A completed continuation yields one complete chat record; cap exhaustion, timeout, cancellation, and other incomplete results stop safely.
+  next_action: Treat live-model response quality as a separate observational smoke test, not evidence from these fixtures.

@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: workspace-app-builder.outcome.fixture-generated-static-app
+kind: outcome
+area: workspace-app-builder
+status: completed
+title: Validate model-generated static apps with strict offline fixtures
+summary: Scripted app-design fixtures prove preview-only generation, explicit apply, strict three-file paths, and local-only assets.
+recorded: "2026-08-10"
+updated: "2026-08-10"
+tags: [apps, fixtures, offline, validation, preview]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ModelAssistedAppDesigner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SimpleAppBuilder.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/ModelAssistedAppDesignerTests.cs
+  - kind: document
+    ref: docs/analysis/yuki-app-design-fixture-test-report-2026-08-10.md
+payload:
+  change: Added an app-design completer seam and fixture coverage for proposal, explicit apply, revision, strict paths, and local assets.
+  measurement: Focused app and scenario regression passed; final full suite passed 210 tests.
+  result: Ordinary generated static apps remain preview-only until approval and reject extra files, remote assets, and import dependencies.
+  next_action: Treat any live-model or browser smoke as observational evidence separate from these fixtures.

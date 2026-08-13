@@ -11,3 +11,11 @@ objects:
     tags: [apps, game, templates, offline, orchestration]
     recorded: "2026-08-08"
     updated: "2026-08-08"
+  - id: workspace-app-builder.outcome.fixture-generated-static-app
+    title: Validate model-generated static apps with strict offline fixtures
+    status: completed
+    summary: Scripted app-design fixtures prove preview-only generation, explicit apply, strict three-file paths, and local-only assets.
+    path: fixture-generated-static-app.a2a.yaml
+    tags: [apps, fixtures, offline, validation, preview]
+    recorded: "2026-08-10"
+    updated: "2026-08-10"

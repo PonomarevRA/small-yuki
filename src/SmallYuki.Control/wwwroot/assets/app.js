@@ -1,13 +1,16 @@
 (() => {
   'use strict';
 
-  const routeNames = { chat: 'Чат', builder: 'Приложения', projects: 'Проекты', history: 'История', connect: 'Подключение', settings: 'Настройки', about: 'О проекте' };
+  const routeNames = { chat: 'Чат', builder: 'Приложения', projects: 'Проекты', history: 'История', connect: 'Подключение', extensions: 'Расширения', settings: 'Настройки', about: 'О проекте' };
   const policyIds = ['summarizeEnabled', 'extractEnabled', 'searchEnabled', 'memoryWriteEnabled', 'fileReadEnabled', 'fileWriteEnabled', 'historyEnabled', 'mcpClientEnabled'];
   const visitsKey = 'small-yuki.ui-visits.v1';
+  const taskRunKeyPrefix = 'small-yuki.task-run-key.';
+  const taskRunPendingPrefix = 'small-yuki.task-run-pending.';
   let currentRoute = 'chat';
   let mcpEditorSequence = 0;
   let currentSimpleAppProposal = null;
   let currentProject = null;
+  let currentProjectRevisionProposal = null;
   let behaviorRuleEditorSequence = 0;
   let behaviorRulesConfiguration = { revision: null, limits: { maxRules: 8, maxRuleLength: 180, maxCompiledRuleCharacters: 960 } };
   let chatSessionsAvailable = null;
@@ -191,7 +194,58 @@
       await loadMcpClientStatus();
       await loadMcpConfiguration();
     }
+    if (route === 'extensions') await loadExtensions();
   };
+
+  // Transcript rendering never scrolls an item into the viewport: that would also move the
+  // outer page and can steal a reader away from an older message. Each transcript gets an
+  // explicit, keyboard-accessible controller for only its own scroll container.
+  const createTranscriptScrollController = (regionId, buttonId) => {
+    const threshold = 48;
+    const getRegion = () => document.getElementById(regionId);
+    const getButton = () => document.getElementById(buttonId);
+    const isNearBottom = (region) => region.scrollHeight - region.clientHeight - region.scrollTop <= threshold;
+    const sync = () => {
+      const region = getRegion();
+      const button = getButton();
+      if (!region || !button) return;
+      button.hidden = isNearBottom(region);
+    };
+    const snapshot = () => {
+      const region = getRegion();
+      return region ? { top: region.scrollTop, height: region.scrollHeight, nearBottom: isNearBottom(region) } : null;
+    };
+    const restoreAfterRefresh = (before) => {
+      const region = getRegion();
+      if (!region) return;
+      if (!before || before.nearBottom) {
+        region.scrollTop = region.scrollHeight;
+      } else {
+        region.scrollTop = Math.max(0, before.top + region.scrollHeight - before.height);
+      }
+      sync();
+    };
+    const followLatest = () => {
+      const region = getRegion();
+      if (!region) return;
+      window.requestAnimationFrame(() => {
+        if (typeof region.scrollTo === 'function') {
+          region.scrollTo({ top: region.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        } else {
+          region.scrollTop = region.scrollHeight;
+        }
+        sync();
+      });
+    };
+    const button = getButton();
+    if (button) button.addEventListener('click', followLatest);
+    const region = getRegion();
+    if (region) region.addEventListener('scroll', sync, { passive: true });
+    return { snapshot, restoreAfterRefresh, followLatest, sync };
+  };
+
+  const chatTranscriptScroll = createTranscriptScrollController('chat-scroll-region', 'chat-scroll-to-latest');
+  const projectTranscriptScroll = createTranscriptScrollController('project-chat-messages', 'project-chat-scroll-to-latest');
 
   const appendMessage = (role, text, createdAt = new Date().toISOString()) => {
     const empty = document.getElementById('chat-empty');
@@ -207,7 +261,6 @@
     body.textContent = text;
     item.append(meta, body);
     list.append(item);
-    item.scrollIntoView({ block: 'end', behavior: 'smooth' });
     return item;
   };
 
@@ -235,8 +288,173 @@
     details.append(heading, content);
     item.append(details);
     list.append(item);
-    item.scrollIntoView({ block: 'end', behavior: 'smooth' });
     return { item, details, title, status, description, content };
+  };
+
+  // A task run is a host-owned local pipeline, not a roster of agents. The capability key is deliberately kept
+  // only in this tab's same-origin session storage and is sent only as a header to the relative Control endpoint.
+  const getTaskRunAdmission = (response) => {
+    // New async admission is the 202 body itself; the nested shape remains accepted for older Control responses.
+    const admission = response?.taskRun ?? response;
+    if (!admission || typeof admission !== 'object' || !admission.run || typeof admission.run !== 'object') return null;
+    const id = typeof admission.run.id === 'string' ? admission.run.id.trim() : '';
+    const key = typeof admission.capabilityKey === 'string' ? admission.capabilityKey.trim() : '';
+    return id && key ? { id, key, run: admission.run } : null;
+  };
+
+  const taskRunKeyName = (id) => taskRunKeyPrefix + id;
+  const taskRunPendingKeyName = (chatId) => taskRunPendingPrefix + chatId;
+  const rememberTaskRunKey = (id, key) => {
+    try { window.sessionStorage.setItem(taskRunKeyName(id), key); return true; } catch { return false; }
+  };
+  const readTaskRunKey = (id) => {
+    try { return window.sessionStorage.getItem(taskRunKeyName(id)); } catch { return null; }
+  };
+  const rememberPendingTaskRun = (chatId, id) => {
+    if (!chatId || !id) return;
+    try { window.sessionStorage.setItem(taskRunPendingKeyName(chatId), id); } catch { /* Session storage is optional UI convenience. */ }
+  };
+  const forgetPendingTaskRun = (chatId, id) => {
+    try {
+      if (chatId && window.sessionStorage.getItem(taskRunPendingKeyName(chatId)) === id) window.sessionStorage.removeItem(taskRunPendingKeyName(chatId));
+      if (id) window.sessionStorage.removeItem(taskRunKeyName(id));
+    } catch { /* No stored capability means no reattachment. */ }
+  };
+  const isTerminalTaskRun = (status) => ['complete', 'partial', 'failed'].includes(String(status || '').toLowerCase());
+  const taskRunStatusLabel = (status) => ({
+    queued: 'в очереди', running: 'выполняется', complete: 'завершено', partial: 'частично завершено', failed: 'не завершено'
+  })[String(status || '').toLowerCase()] || 'статус неизвестен';
+  const taskRunUnitStatusLabel = (status) => ({
+    pending: 'ожидает', running: 'выполняется', complete: 'готово', partial: 'неполный результат', omitted: 'не выполнено'
+  })[String(status || '').toLowerCase()] || 'статус неизвестен';
+
+  // This is an observable host trace, not a rendering of private model reasoning.
+  // Every label is either a safe work-plan label returned by the host or a fixed
+  // UI phrase for a lifecycle transition.
+  const taskRunEventPresentation = (event, workPlan) => {
+    const kind = String(event?.kind || '').toLowerCase();
+    const stageId = typeof event?.stageId === 'string' ? event.stageId : '';
+    const stage = workPlan.find((unit) => unit?.id === stageId);
+    const label = typeof event?.stageLabel === 'string' && event.stageLabel.trim()
+      ? event.stageLabel.trim()
+      : typeof stage?.title === 'string' && stage.title.trim() ? stage.title.trim()
+        : kind.includes('stage') ? 'Локальный этап' : 'Локальный конвейер';
+    const action = ({
+      queued: 'принял запрос', accepted: 'принял запрос', started: 'начал работу', running: 'начал работу',
+      stage_started: 'начал работу', unit_started: 'начал работу',
+      stage_completed: 'завершил этап', unit_completed: 'завершил этап', complete: 'завершил работу', completed: 'завершил работу',
+      stage_partial: 'завершил этап частично', unit_partial: 'завершил этап частично', partial: 'завершил работу частично',
+      stage_skipped: 'пропустил этап', failed: 'не смог завершить этап', interrupted: 'остановил работу'
+    })[kind] || 'обновил состояние';
+    return { label, action, state: String(event?.status || '').toLowerCase(), kind };
+  };
+
+  const renderTaskRunTimeline = (timeline, snapshot, events) => {
+    timeline.content.replaceChildren();
+    const status = String(snapshot?.status || '').toLowerCase();
+    const workPlan = Array.isArray(snapshot?.workPlan) ? snapshot.workPlan : [];
+    const coverage = snapshot?.coverage && typeof snapshot.coverage === 'object' ? snapshot.coverage : {};
+    const activity = document.createElement('p');
+    activity.className = 'task-run-activity';
+    activity.setAttribute('aria-live', 'polite');
+    activity.textContent = `Статус: ${taskRunStatusLabel(status)}.`;
+    timeline.content.append(activity);
+
+    const metrics = document.createElement('dl');
+    metrics.className = 'task-run-metrics';
+    const metricValues = [
+      ['План', Number.isFinite(coverage.planned) ? String(coverage.planned) : String(workPlan.length)],
+      ['Готово', Number.isFinite(coverage.completed) ? String(coverage.completed) : '0'],
+      ['Не завершено', Number.isFinite(coverage.omitted) ? String(coverage.omitted) : '0'],
+      ['Бюджет этапов', Number.isFinite(coverage.planned) ? String(coverage.planned) : String(workPlan.length)]
+    ];
+    metricValues.forEach(([label, value]) => {
+      const term = document.createElement('dt'); term.textContent = label;
+      const detail = document.createElement('dd'); detail.textContent = value;
+      metrics.append(term, detail);
+    });
+    timeline.content.append(metrics);
+
+    if (workPlan.length) {
+      const unitsHeading = document.createElement('h3');
+      unitsHeading.textContent = 'Проверяемые части запроса';
+      const units = document.createElement('ol'); units.className = 'task-run-unit-list';
+      workPlan.forEach((unit, index) => {
+        const item = document.createElement('li');
+        item.className = `is-${String(unit?.status || 'pending').toLowerCase()}`;
+        const name = document.createElement('strong');
+        name.textContent = typeof unit?.title === 'string' && unit.title.trim() ? unit.title : `Часть ${index + 1}`;
+        const unitStatus = document.createElement('span'); unitStatus.textContent = taskRunUnitStatusLabel(unit?.status);
+        item.append(name, unitStatus); units.append(item);
+      });
+      timeline.content.append(unitsHeading, units);
+    }
+
+    const safeEvents = Array.isArray(events) ? events.slice(-12) : [];
+    if (safeEvents.length) {
+      const eventDetails = document.createElement('details'); eventDetails.className = 'task-run-events';
+      eventDetails.open = true;
+      const summary = document.createElement('summary'); summary.textContent = `Ход выполнения: ${safeEvents.length} событий`;
+      const list = document.createElement('ol'); list.className = 'task-run-activity-feed';
+      safeEvents.forEach((event) => {
+        const presentation = taskRunEventPresentation(event, workPlan);
+        const item = document.createElement('li');
+        item.className = `is-${presentation.state || 'unknown'}`;
+        const chip = document.createElement('strong'); chip.className = 'task-run-activity-chip'; chip.textContent = presentation.label;
+        const action = document.createElement('span'); action.textContent = presentation.action;
+        item.append(chip, action); list.append(item);
+      });
+      eventDetails.append(summary, list); timeline.content.append(eventDetails);
+    }
+  };
+
+  const attachTaskRunTimeline = (run, response, onArtifact) => {
+    const admission = getTaskRunAdmission(response);
+    if (!admission || !rememberTaskRunKey(admission.id, admission.key)) return;
+    const details = document.createElement('details'); details.className = 'task-run-timeline';
+    details.open = !isTerminalTaskRun(admission.run.status);
+    details.dataset.taskRunId = admission.id;
+    const summary = document.createElement('summary'); summary.textContent = 'Этапы локального конвейера';
+    const content = document.createElement('div'); content.className = 'task-run-timeline-content';
+    details.append(summary, content); run.content.prepend(details);
+    const timeline = { content };
+    let latestEvents = Array.isArray(admission.run.events) ? admission.run.events : [];
+    let after = latestEvents.reduce((maximum, event) => Math.max(maximum, Number(event?.sequence) || 0), 0);
+    renderTaskRunTimeline(timeline, admission.run, latestEvents);
+    const poll = async () => {
+      const key = readTaskRunKey(admission.id); if (!key) return;
+      const headers = { 'X-Small-Yuki-Run-Key': key };
+      try {
+        const [snapshot, events] = await Promise.all([
+          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}`, { headers }),
+          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/events?after=${encodeURIComponent(after)}`, { headers })
+        ]);
+        if (Array.isArray(events) && events.length) {
+          latestEvents = latestEvents.concat(events);
+          after = latestEvents.reduce((maximum, event) => Math.max(maximum, Number(event?.sequence) || 0), after);
+        }
+        renderTaskRunTimeline(timeline, snapshot, latestEvents);
+        if (!isTerminalTaskRun(snapshot?.status)) {
+          window.setTimeout(poll, 700);
+        } else if (typeof onArtifact === 'function') {
+          // The answer itself is intentionally not included in snapshots/events. Fetch it only after this tab proves
+          // possession of the same opaque capability key used for the timeline.
+          try {
+            const artifact = await requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/result`, { headers });
+            onArtifact(artifact, snapshot);
+          } catch {
+            onArtifact(null, snapshot);
+          }
+          forgetPendingTaskRun(admission.run.chatId, admission.id);
+        }
+      } catch {
+        const notice = document.createElement('p'); notice.className = 'task-run-unavailable';
+        notice.textContent = 'Текущий статус локального конвейера больше недоступен.';
+        timeline.content.append(notice);
+      }
+    };
+    rememberPendingTaskRun(admission.run.chatId, admission.id);
+    void poll();
   };
 
   const hasOwnValue = (value, property) => value && Object.prototype.hasOwnProperty.call(value, property);
@@ -411,7 +629,17 @@
   };
 
   const updateChatRunStatus = (run, state, subchats = [], response = null) => {
+    const timeline = run.content.querySelector('.task-run-timeline');
     run.content.replaceChildren();
+    if (state === 'running' || state === 'queued') {
+      setChatMascotState('thinking');
+      run.details.open = true;
+      run.details.classList.remove('is-failed');
+      run.title.textContent = 'Yuki обрабатывает запрос';
+      run.status.className = 'chat-run-indicator is-pending';
+      run.description.textContent = state === 'queued' ? 'задача принята в локальную очередь' : 'выполняется локальный конвейер';
+      return;
+    }
     if (state === 'failed') {
       setChatMascotState('failed');
       run.details.open = false;
@@ -419,6 +647,7 @@
       run.title.textContent = 'Ответ не получен';
       run.status.className = 'chat-run-indicator is-failed';
       run.description.textContent = 'локальный API не подтвердил выполнение этапов';
+      if (timeline) { timeline.open = false; run.content.append(timeline); }
       return;
     }
 
@@ -429,10 +658,19 @@
 
     run.details.open = false;
     run.details.classList.remove('is-failed');
-    run.title.textContent = 'Обработка завершена';
+    run.title.textContent = state === 'partial' ? 'Получен частичный результат' : 'Обработка завершена';
     run.status.className = 'chat-run-indicator is-complete';
     const decompositionLabel = decomposition?.isComplex === true ? 'сложная задача' : decomposition?.isComplex === false ? 'простая задача' : 'статус получен';
-    run.description.textContent = `${decompositionLabel} · этапов: ${subchats?.length || 0}`;
+    const scenario = response?.scenario;
+    const source = typeof scenario?.source === 'string' ? scenario.source.toLowerCase() : scenario?.source;
+    const scenarioLabel = scenario?.scenarioId
+      ? source === 'manual' || source === 1 ? ` · сценарий вручную: ${scenario.scenarioId}`
+        : source === 'automatic' || source === 2 ? ` · сценарий автоматически: ${scenario.scenarioId}`
+          : ` · маршрут: ${scenario.scenarioId}`
+      : source === 'projectfileupdate' || source === 0 ? ' · предпросмотр файлов'
+          : '';
+    run.description.textContent = `${state === 'partial' ? 'не все этапы завершены · ' : ''}${decompositionLabel} · этапов: ${subchats?.length || 0}${scenarioLabel}`;
+    if (timeline) { timeline.open = false; run.content.append(timeline); }
     if (!subchats || !subchats.length) {
       appendDecompositionStatus(run, response);
       return;
@@ -451,6 +689,20 @@
     });
     run.content.append(phases);
     appendDecompositionStatus(run, response);
+  };
+
+  const finishTaskRun = (run, artifact, snapshot) => {
+    if (artifact?.message) {
+      const assistantMessage = appendMessage('assistant', artifact.message);
+      appendChatAttachments(assistantMessage, artifact);
+      appendResponseTruncation(assistantMessage, artifact);
+      appendResponseCompletion(assistantMessage, artifact);
+      updateChatRunStatus(run, String(snapshot?.status || '').toLowerCase() === 'complete' ? 'completed' : 'partial', artifact.subchats, artifact);
+      if (artifact.context) renderChatContextBudget(artifact.context);
+    } else {
+      updateChatRunStatus(run, String(snapshot?.status || '').toLowerCase() === 'partial' ? 'partial' : 'failed');
+    }
+    chatTranscriptScroll.followLatest();
   };
 
   const isExplicitlyTruncated = (response) => Boolean(
@@ -570,34 +822,53 @@
 
   const appendResponseTruncation = (messageItem, response) => {
     if (!isExplicitlyTruncated(response)) return;
+    const truncation = response?.truncation && typeof response.truncation === 'object'
+      ? response.truncation
+      : response?.outputTruncation && typeof response.outputTruncation === 'object' ? response.outputTruncation : null;
+    const serverMessage = typeof truncation?.message === 'string' ? truncation.message.trim() : '';
+    // The backend owns the reason and recovery guidance. Older payloads that contain only a
+    // boolean stay visibly bounded by their content but do not receive a guessed explanation.
+    if (!serverMessage) return;
     const note = document.createElement('section');
     note.className = 'response-truncation';
     note.setAttribute('role', 'status');
     const title = document.createElement('strong');
     title.textContent = 'Ответ сокращён';
     const description = document.createElement('p');
-    const truncation = response?.truncation && typeof response.truncation === 'object'
-      ? response.truncation
-      : response?.outputTruncation && typeof response.outputTruncation === 'object' ? response.outputTruncation : null;
-    const serverMessage = typeof truncation?.message === 'string' ? truncation.message.trim() : '';
-    const responseFinishReason = response?.finishReason ?? response?.metadata?.finishReason;
-    const finishReason = typeof responseFinishReason === 'string' ? responseFinishReason.trim().toLowerCase() : '';
-    if (serverMessage) {
-      description.textContent = serverMessage;
-    } else if (finishReason === 'length') {
-      description.textContent = 'Генерация достигла лимита вывода. Полное продолжение этого ответа не сохранено.';
-    } else if (response?.outputTruncated === true) {
-      description.textContent = 'Сохранённый фрагмент ответа сокращён. Полный результат локально не хранится.';
-    } else {
-      description.textContent = 'Сервер вернул неполный текст. Задайте более узкий запрос, если нужен другой результат.';
-    }
+    description.textContent = serverMessage;
     if (hasChatAttachments(response)) description.append(' Прикреплённые файлы доступны отдельно, но не обязательно содержат полный ответ.');
     note.append(title, description);
     messageItem.append(note);
   };
 
-  // Chat sessions are optional: older standalone installations continue to use the
-  // history endpoint. This UI never derives a model context from browser history.
+  const appendResponseCompletion = (messageItem, response) => {
+    const completion = response?.completion;
+    const serverMessage = completion && typeof completion === 'object' && typeof completion.message === 'string'
+      ? completion.message.trim()
+      : '';
+    const status = completion && typeof completion === 'object' && typeof completion.status === 'string'
+      ? completion.status.trim()
+      : '';
+    const continuationsUsed = Number.isInteger(completion?.continuationsUsed) ? completion.continuationsUsed : null;
+    const continuationCap = Number.isInteger(completion?.continuationCap) ? completion.continuationCap : null;
+    // Do not add a client-authored recovery claim. A supplied completion state is still useful
+    // when a server version has not added a message field yet.
+    if (!serverMessage && !status) return;
+    if (!serverMessage && status === 'complete' && (!continuationsUsed || continuationsUsed === 0)) return;
+    const note = document.createElement('section');
+    note.className = 'response-completion';
+    note.setAttribute('role', 'status');
+    if (serverMessage) {
+      note.textContent = serverMessage;
+    } else {
+      note.textContent = `Состояние завершения: ${status}${continuationsUsed !== null && continuationCap !== null ? ` · продолжений: ${continuationsUsed}/${continuationCap}` : ''}.`;
+    }
+    messageItem.append(note);
+  };
+
+  // Chat sessions use a dedicated local API. A temporary list-load failure must
+  // not hide the controls or turn the chat feature off: creating a fresh session
+  // remains a safe recovery path, while browser history is never model context.
   const getChatSessionId = (session) => session?.id ?? session?.chatId ?? session?.sessionId ?? null;
   const getChatSessionTitle = (session) => session?.title ?? session?.name ?? session?.label ?? 'Новый чат';
   const getChatSessions = (response) => Array.isArray(response)
@@ -660,9 +931,10 @@
     recommendation.textContent = serverNotice || `${advice} ${historyNotice}`;
   };
 
-  const renderChatSessionMessages = (chat) => {
+  const renderChatSessionMessages = (chat, { preserveScroll = false } = {}) => {
     const list = document.getElementById('chat-messages');
     const empty = document.getElementById('chat-empty');
+    const scrollBeforeRefresh = preserveScroll ? chatTranscriptScroll.snapshot() : null;
     const messages = Array.isArray(chat?.messages)
       ? chat.messages
       : Array.isArray(chat?.entries)
@@ -682,7 +954,9 @@
       const item = appendMessage(role, String(text), message?.createdAt ?? new Date().toISOString());
       if (role === 'assistant') appendChatAttachments(item, message);
       appendResponseTruncation(item, message);
+      if (role === 'assistant') appendResponseCompletion(item, message);
     });
+    chatTranscriptScroll.restoreAfterRefresh(scrollBeforeRefresh);
   };
 
   const renderChatSessions = () => {
@@ -747,15 +1021,26 @@
     setChatSessionsFeedback('Открываю чат…');
     try {
       const chat = await requestJson(`/api/chats/${encodeURIComponent(chatId)}`);
-      renderChatSessionMessages(chat);
+      renderChatSessionMessages(chat, { preserveScroll: options.preserveScroll === true });
       await loadChatContextBudget(chatId);
+      restorePendingTaskRun(chatId);
       setChatSessionsFeedback('');
     } catch (error) {
       if (!options.silent) setChatSessionsFeedback(`Не удалось открыть чат: ${error.message}`);
     }
   };
 
-  const loadChatSessions = async () => {
+  const restorePendingTaskRun = (chatId) => {
+    const id = chatId ? (() => { try { return window.sessionStorage.getItem(taskRunPendingKeyName(chatId)); } catch { return null; } })() : null;
+    const key = id ? readTaskRunKey(id) : null;
+    if (!id || !key || document.querySelector(`[data-task-run-id="${CSS.escape(id)}"]`)) return;
+    const run = createChatRunStatus();
+    updateChatRunStatus(run, 'running');
+    attachTaskRunTimeline(run, { taskRun: { run: { id, chatId, status: 'running', events: [] }, capabilityKey: key } }, finishTaskRun);
+    run.details.dataset.taskRunId = id;
+  };
+
+  const loadChatSessions = async (options = {}) => {
     const container = document.getElementById('chat-sessions');
     try {
       const response = await requestJson('/api/chats');
@@ -767,16 +1052,23 @@
         ? selectedChatSessionId
         : responseSelected ?? getChatSessionId(chatSessions[0]);
       renderChatSessions();
-      if (nextSelected && nextSelected !== selectedChatSessionId) await selectChatSession(nextSelected, { silent: true });
+      if (nextSelected && (nextSelected !== selectedChatSessionId || options.refreshSelected === true)) {
+        await selectChatSession(nextSelected, { silent: true, preserveScroll: nextSelected === selectedChatSessionId });
+      }
       else if (!nextSelected) {
         clearChatContextBudget();
         renderChatSessionMessages({ messages: [] });
       }
       return true;
-    } catch {
-      chatSessionsAvailable = false;
-      container.hidden = true;
+    } catch (error) {
+      // Do not mistake a transient request failure for an unavailable feature.
+      // Keeping the control available lets the user create a new session or
+      // refresh the list once the local server is reachable again.
+      chatSessionsAvailable = true;
+      container.hidden = false;
+      renderChatSessions();
       clearChatContextBudget();
+      setChatSessionsFeedback(`Не удалось загрузить список чатов: ${error.message}. Можно создать новый чат или обновить список.`);
       return false;
     }
   };
@@ -792,10 +1084,23 @@
       const id = getChatSessionId(chat);
       if (!id) throw new Error('API не вернул идентификатор нового чата.');
       selectedChatSessionId = id;
-      await loadChatSessions();
-      await selectChatSession(id, { silent: true });
+      // POST already returned the durable session. Show it immediately so a
+      // temporary list refresh cannot make a successfully created chat vanish.
+      const localSession = {
+        id,
+        title: getChatSessionTitle(chat),
+        createdAt: chat?.createdAt,
+        updatedAt: chat?.updatedAt ?? chat?.createdAt
+      };
+      chatSessions = [localSession, ...chatSessions.filter((session) => getChatSessionId(session) !== id)];
+      renderChatSessions();
+      const refreshed = await loadChatSessions();
+      if (refreshed) await selectChatSession(id, { silent: true });
+      else renderChatSessionMessages({ messages: [] });
       document.getElementById('chat-input').focus();
-      setChatSessionsFeedback('Создан новый обычный чат.');
+      setChatSessionsFeedback(refreshed
+        ? 'Создан новый обычный чат.'
+        : 'Чат создан. Список временно недоступен; обновите его, чтобы открыть сохранённые сообщения.');
     } catch (error) {
       setChatSessionsFeedback(`Не удалось создать чат: ${error.message}`);
     } finally {
@@ -831,6 +1136,7 @@
 
   const renderChat = (entries) => {
     const list = document.getElementById('chat-messages');
+    const scrollBeforeRefresh = chatTranscriptScroll.snapshot();
     list.replaceChildren();
     const chatEntries = entries.filter((entry) => entry.operation === 'chat' || entry.operation === 'orchestrated-task').reverse();
     document.getElementById('chat-empty').hidden = chatEntries.length > 0;
@@ -839,7 +1145,9 @@
       const assistant = appendMessage('assistant', entry.output, entry.createdAt);
       appendChatAttachments(assistant, entry);
       appendResponseTruncation(assistant, { outputTruncated: entry.outputTruncated, truncation: entry.outputTruncation, attachments: entry.attachments ?? entry.artifacts });
+      appendResponseCompletion(assistant, entry);
     });
+    chatTranscriptScroll.restoreAfterRefresh(scrollBeforeRefresh);
   };
 
   const renderFullHistory = (entries) => {
@@ -1015,10 +1323,7 @@
       const tools = Array.isArray(server.allowedTools) && server.allowedTools.length
         ? `tools: ${server.allowedTools.join(', ')}`
         : 'tools не указаны';
-      const profile = server.runtimeProfile === 'bcs-runtime'
-        ? 'минимальный BCS runtime-профиль'
-        : server.runtimeProfile ? 'настроен runtime-профиль' : 'без runtime-профиля';
-      return `${server.id || 'сервер без ID'} — ${tools}; ${profile}.`;
+      return `${server.id || 'сервер без ID'} — ${tools}; без runtime-профиля.`;
     }).join('\n');
   };
 
@@ -1142,6 +1447,15 @@
         if (typeof file !== 'string') purpose.textContent = file.purpose || file.description || file.operation || 'Будет создан внутри рабочего каталога.';
         content.append(path, purpose);
         item.append(content);
+        if (typeof file !== 'string' && file.preview) {
+          const details = document.createElement('details');
+          const previewSummary = document.createElement('summary');
+          previewSummary.textContent = 'Предпросмотр изменений';
+          const preview = document.createElement('pre');
+          preview.textContent = file.preview;
+          details.append(previewSummary, preview);
+          item.append(details);
+        }
         files.append(item);
       });
     }
@@ -1180,6 +1494,7 @@
 
   const renderProjectMessages = (messages) => {
     const list = document.getElementById('project-chat-messages');
+    const scrollBeforeRefresh = projectTranscriptScroll.snapshot();
     list.replaceChildren();
     (Array.isArray(messages) ? messages : []).forEach((message) => {
       const item = document.createElement('li');
@@ -1191,12 +1506,60 @@
       body.className = 'message-body';
       body.textContent = message.content;
       item.append(meta, body);
-      if (message.wasTruncated) appendResponseTruncation(item, { outputTruncated: true });
+      if (message.wasTruncated) appendResponseTruncation(item, message);
+      appendResponseCompletion(item, message);
       list.append(item);
     });
+    projectTranscriptScroll.restoreAfterRefresh(scrollBeforeRefresh);
+  };
+
+  const renderProjectRevisionProposal = (proposal) => {
+    currentProjectRevisionProposal = proposal;
+    const panel = document.getElementById('project-revision-proposal');
+    const list = document.getElementById('project-revision-files');
+    const checkbox = document.getElementById('project-revision-approved');
+    panel.hidden = false;
+    document.getElementById('project-revision-status').className = 'status-badge status-badge-neutral';
+    document.getElementById('project-revision-status').textContent = 'Ожидает подтверждения';
+    document.getElementById('project-revision-summary').textContent = proposal.summary || 'Yuki подготовила изменения файлов для проверки.';
+    list.replaceChildren();
+    const files = getSimpleAppFiles(proposal);
+    if (!files.length) {
+      currentProjectRevisionProposal = null;
+      const item = document.createElement('li');
+      item.textContent = 'Backend не вернул список изменений. Применение заблокировано.';
+      list.append(item);
+    } else {
+      files.forEach((file) => {
+        const item = document.createElement('li');
+        const path = document.createElement('code');
+        path.textContent = file.path || 'Файл без пути';
+        const purpose = document.createElement('small');
+        purpose.textContent = file.purpose || file.operation || 'Будет обновлён в рабочем каталоге.';
+        item.append(path, purpose);
+        if (file.preview) {
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = 'Предпросмотр изменений';
+          const preview = document.createElement('pre');
+          preview.textContent = file.preview;
+          details.append(summary, preview);
+          item.append(details);
+        }
+        list.append(item);
+      });
+    }
+    checkbox.checked = false;
+    document.getElementById('apply-project-revision').disabled = true;
+    document.getElementById('project-revision-feedback').textContent = '';
+    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
   const showProject = (project) => {
+    if (currentProject?.id !== project.id) {
+      currentProjectRevisionProposal = null;
+      document.getElementById('project-revision-proposal').hidden = true;
+    }
     currentProject = project;
     const detail = document.getElementById('project-detail');
     detail.hidden = false;
@@ -1305,8 +1668,6 @@
     const card = document.createElement('fieldset');
     card.className = 'mcp-server-editor';
     card.dataset.editorId = editorId;
-    const runtimeProfile = server.runtimeProfile || (server.id === 'bcs-mcp-gateway' ? 'bcs-runtime' : '');
-    if (runtimeProfile) card.dataset.runtimeProfile = runtimeProfile;
     const heading = document.createElement('h3');
     heading.textContent = 'Локальный MCP-сервер';
     const remove = document.createElement('button');
@@ -1328,12 +1689,6 @@
       createMcpTextField(editorId, 'workingDirectory', 'Рабочий каталог', 'Необязательно. Если указан, должен быть абсолютным и разрешённым каталогом проекта.', server.workingDirectory, false, '/absolute/path/to/workspace'),
       createMcpTextField(editorId, 'allowedTools', 'Разрешённые tools', 'По одному точному имени на строку. Нужен непустой allowlist; wildcard не поддерживается.', Array.isArray(server.allowedTools) ? server.allowedTools.join('\n') : '', true, 'search_memory')
     );
-    if (runtimeProfile === 'bcs-runtime') {
-      const profile = document.createElement('p');
-      profile.className = 'mcp-runtime-profile';
-      profile.textContent = 'Профиль BCS runtime: дочернему процессу передаются только HOME, USER и PATH. Proxy, токены, ключи и остальные переменные окружения не передаются.';
-      card.append(profile);
-    }
     list.append(card);
     return card;
   };
@@ -1346,7 +1701,7 @@
     if (!servers.length) {
       const empty = document.createElement('p');
       empty.className = 'mcp-configuration-empty muted';
-      empty.textContent = 'Серверов пока нет. Добавьте доверенный локальный stdio MCP-процесс или начните с BCS Gateway preset.';
+      empty.textContent = 'Серверов пока нет. Добавьте доверенный локальный stdio MCP-процесс.';
       list.append(empty);
     }
   };
@@ -1371,8 +1726,6 @@
       if (new Set(allowedTools).size !== allowedTools.length) throw new Error(`${prefix}: имена tools не должны повторяться.`);
       if (allowedTools.some((tool) => tool.includes('*'))) throw new Error(`${prefix}: wildcard в именах tools не поддерживается.`);
       const server = { id, command, arguments: argumentsList, workingDirectory: workingDirectory || null, allowedTools };
-      const runtimeProfile = editor.dataset.runtimeProfile || (id === 'bcs-mcp-gateway' ? 'bcs-runtime' : '');
-      if (runtimeProfile) server.runtimeProfile = runtimeProfile;
       return server;
     });
     return { servers };
@@ -1422,44 +1775,114 @@
     }
   };
 
-  const setBcsDiagnosticsHelp = (message) => {
-    document.getElementById('bcs-diagnostics-help').textContent = message;
+  const extensionStatusText = (status) => ({ enabled: 'Включено', disabled: 'Выключено', 'restart-required': 'Нужен перезапуск', invalid: 'Не прошло проверку' }[status] || 'Неизвестно');
+  const extensionStatusBadgeClass = (extension) => extension.status === 'restart-required'
+    ? 'status-badge-restart'
+    : extension.isEnabled ? 'status-badge-enabled' : 'status-badge-neutral';
+
+  const renderExtensions = (extensions) => {
+    const list = document.getElementById('extensions-list');
+    const summary = document.getElementById('extensions-summary');
+    const packages = Array.isArray(extensions) ? extensions : [];
+    const enabledCount = packages.filter((extension) => extension.isEnabled).length;
+    const restartCount = packages.filter((extension) => extension.restartRequired === true).length;
+    summary.textContent = !packages.length ? 'Нет пакетов' : restartCount ? `Нужен перезапуск: ${restartCount}` : `${enabledCount} из ${packages.length} включено`;
+    summary.className = `status-badge ${restartCount ? 'status-badge-restart' : enabledCount ? 'status-badge-enabled' : 'status-badge-neutral'}`;
+    list.replaceChildren();
+    if (!packages.length) {
+      const empty = document.createElement('li');
+      empty.className = 'extension-card muted';
+      empty.textContent = 'Проверенных локальных расширений пока нет.';
+      list.append(empty);
+      return;
+    }
+    packages.forEach((extension) => {
+      const item = document.createElement('li');
+      item.className = 'extension-card';
+      const heading = document.createElement('div');
+      heading.className = 'extension-card-heading';
+      const title = document.createElement('h3');
+      title.textContent = extension.name || extension.id || 'Расширение';
+      const badge = document.createElement('span');
+      badge.className = `status-badge ${extensionStatusBadgeClass(extension)}`;
+      badge.textContent = extensionStatusText(extension.status);
+      heading.append(title, badge);
+      const details = document.createElement('p');
+      details.className = 'muted';
+      const source = extension.isFirstParty ? 'встроенное' : 'локальное';
+      details.textContent = `${extension.id || '—'} · v${extension.version || '—'} · ${source}`;
+      const description = document.createElement('p');
+      description.textContent = extension.description || 'Описание не предоставлено.';
+      const capabilities = document.createElement('p');
+      capabilities.className = 'extension-capabilities';
+      const names = Array.isArray(extension.capabilities) && extension.capabilities.length ? extension.capabilities.join(', ') : 'нет заявленных возможностей';
+      capabilities.textContent = `Возможности: ${names}`;
+      item.append(heading, details, description, capabilities);
+      if (extension.restartRequired === true) {
+        const restart = document.createElement('p');
+        restart.className = 'extension-restart-note';
+        restart.textContent = extension.isEnabled
+          ? 'Расширение будет доступно после перезапуска small-yuki. Текущий процесс ещё не использует его.'
+          : 'Расширение перестанет быть доступно после перезапуска small-yuki. Текущий процесс ещё сохраняет прежнее состояние.';
+        item.append(restart);
+      }
+      if (extension.isFirstParty) {
+        const fixed = document.createElement('p');
+        fixed.className = 'muted';
+        fixed.textContent = 'Встроенное расширение всегда включено.';
+        item.append(fixed);
+      } else if (extension.status !== 'invalid') {
+        const toggle = document.createElement('label');
+        toggle.className = 'toggle extension-toggle';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = extension.isEnabled === true;
+        input.setAttribute('aria-label', `${input.checked ? 'Выключить' : 'Включить'} ${extension.name || extension.id}`);
+        const label = document.createElement('span');
+        const labelTitle = document.createElement('strong');
+        labelTitle.textContent = input.checked ? 'Расширение включено' : 'Расширение выключено';
+        const labelHint = document.createElement('small');
+        labelHint.textContent = 'Меняет только локальное состояние; код не скачивается и не запускается.';
+        label.append(labelTitle, labelHint);
+        toggle.append(input, label);
+        input.addEventListener('change', async () => {
+          input.disabled = true;
+          try {
+            const stateChange = await requestJson(`/api/extensions/${encodeURIComponent(extension.id)}/enabled`, {
+              method: 'PUT',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ enabled: input.checked })
+            });
+            document.getElementById('extensions-feedback').textContent = stateChange?.restartRequired
+              ? `Состояние «${extension.name || extension.id}» сохранено. Перезапустите small-yuki, чтобы применить его.`
+              : `Состояние «${extension.name || extension.id}» сохранено.`;
+            await loadExtensions();
+          } catch (error) {
+            input.checked = !input.checked;
+            document.getElementById('extensions-feedback').textContent = `Состояние не изменено: ${error.message}`;
+          } finally {
+            input.disabled = false;
+          }
+        });
+        item.append(toggle);
+      } else {
+        const invalid = document.createElement('p');
+        invalid.className = 'muted';
+        invalid.textContent = 'Пакет отключён до исправления локальной проверки.';
+        item.append(invalid);
+      }
+      list.append(item);
+    });
   };
 
-  const renderBcsResult = (result, fallbackServer = 'bcs-mcp-gateway') => {
-    const panel = document.getElementById('bcs-query-result');
-    const truncation = document.getElementById('bcs-result-truncation');
-    const isError = Boolean(result.isError);
-    panel.hidden = false;
-    panel.classList.toggle('bcs-query-result-error', isError);
-    panel.querySelector('h3').textContent = isError ? 'Ошибка MCP-вызова' : 'Результат MCP-вызова';
-    document.getElementById('bcs-result-server').textContent = result.serverId || result.server || fallbackServer;
-    document.getElementById('bcs-result-tool').textContent = result.toolName || result.tool || 'не указан backend';
-    document.getElementById('bcs-result-provenance').textContent = result.provenance || result.source || 'Локальный MCP-вызов через Small Yuki';
-    const output = result.output ?? result.result ?? result.message ?? result;
-    document.getElementById('bcs-result-output').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
-    const isTruncated = isExplicitlyTruncated(result);
-    truncation.hidden = !isTruncated;
-    truncation.textContent = isTruncated
-      ? 'Внешний MCP-ответ был сокращён локальным gateway по лимиту размера. Это preview, а не полный исходный ответ.'
-      : '';
-    return isError;
-  };
-
-  const runBcsDiagnostics = async () => {
-    const button = document.getElementById('run-bcs-diagnostics');
-    button.disabled = true;
-    button.textContent = 'Проверяю…';
+  const loadExtensions = async () => {
+    const feedback = document.getElementById('extensions-feedback');
     try {
-      const result = await requestJson('/api/mcp-client/bcs/diagnostics');
-      renderBcsResult({ ...result, toolName: result.toolName || 'diagnostics', provenance: result.provenance || 'Явная локальная диагностика BCS' });
-      setBcsDiagnosticsHelp('Диагностика завершена. Результат показан ниже с источником и именем tool.');
+      renderExtensions(await requestJson('/api/extensions'));
+      feedback.textContent = 'Показаны только проверенные локальные манифесты; содержимое пакетов не раскрывается. Изменения включения применяются после перезапуска.';
     } catch (error) {
-      document.getElementById('bcs-query-result').hidden = true;
-      setBcsDiagnosticsHelp(`Диагностика BCS завершилась ошибкой: ${error.message}`);
-    } finally {
-      button.disabled = false;
-      button.textContent = 'Проверить BCS';
+      renderExtensions([]);
+      feedback.textContent = `Не удалось прочитать локальные расширения: ${error.message}`;
     }
   };
 
@@ -1494,6 +1917,7 @@
     if (!message) return;
     appendMessage('user', message);
     const run = createChatRunStatus();
+    chatTranscriptScroll.followLatest();
     input.value = '';
     input.focus();
     button.disabled = true;
@@ -1505,11 +1929,21 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(chatId ? { message, chatId } : { message })
       });
-      const assistantMessage = appendMessage('assistant', response.message);
-      appendChatAttachments(assistantMessage, response);
-      appendResponseTruncation(assistantMessage, response);
-      updateChatRunStatus(run, 'completed', response.subchats, response);
-      if (response.context) renderChatContextBudget(response.context);
+      const admission = getTaskRunAdmission(response);
+      if (admission) {
+        updateChatRunStatus(run, 'running', [], response);
+        attachTaskRunTimeline(run, response, finishTaskRun);
+        chatTranscriptScroll.followLatest();
+      } else {
+        const assistantMessage = appendMessage('assistant', response.message);
+        appendChatAttachments(assistantMessage, response);
+        appendResponseTruncation(assistantMessage, response);
+        appendResponseCompletion(assistantMessage, response);
+        updateChatRunStatus(run, 'completed', response.subchats, response);
+        attachTaskRunTimeline(run, response);
+        chatTranscriptScroll.followLatest();
+        if (response.context) renderChatContextBudget(response.context);
+      }
       const responseChatId = response.chatId ?? response.sessionId;
       if (chatSessionsAvailable === true && responseChatId) {
         selectedChatSessionId = responseChatId;
@@ -1518,6 +1952,7 @@
     } catch (error) {
       updateChatRunStatus(run, 'failed');
       appendMessage('error', error.message);
+      chatTranscriptScroll.followLatest();
     } finally {
       button.disabled = false;
       button.textContent = 'Отправить';
@@ -1529,7 +1964,7 @@
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) document.getElementById('chat-form').requestSubmit();
   });
   document.getElementById('refresh-chat').addEventListener('click', async () => {
-    if (!(await loadChatSessions())) await loadHistory();
+    if (!(await loadChatSessions({ refreshSelected: true }))) await loadHistory();
   });
   document.getElementById('chat-input').addEventListener('input', scheduleChatContextPreview);
   document.getElementById('new-chat-session').addEventListener('click', createChatSession);
@@ -1548,21 +1983,24 @@
     if (!currentProject) return;
     const input = document.getElementById('project-chat-input');
     const button = document.getElementById('send-project-message');
+    const prepareFileUpdate = document.getElementById('project-chat-prepare-update').checked;
     const message = input.value.trim();
     if (!message) return;
     button.disabled = true;
-    button.textContent = 'Готовлю план…';
+    button.textContent = prepareFileUpdate ? 'Yuki готовит обновление…' : 'Готовлю ответ…';
     try {
       const response = await requestJson(`/api/projects/${encodeURIComponent(currentProject.id)}/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message })
+        body: JSON.stringify({ message, prepareFileUpdate })
       });
       currentProject.messages = [...(currentProject.messages || []),
         { role: 'user', content: message, createdAt: new Date().toISOString(), wasTruncated: false },
-        { role: 'assistant', content: response.message, createdAt: new Date().toISOString(), wasTruncated: isExplicitlyTruncated(response) }];
+        { role: 'assistant', content: response.message, createdAt: new Date().toISOString(), wasTruncated: isExplicitlyTruncated(response), truncation: response.truncation, completion: response.completion }];
       input.value = '';
       renderProjectMessages(currentProject.messages);
+      projectTranscriptScroll.followLatest();
+      if (response.revisionProposal) renderProjectRevisionProposal(response.revisionProposal);
       await loadProjects();
     } catch (error) {
       const list = document.getElementById('project-chat-messages');
@@ -1570,9 +2008,42 @@
       item.className = 'message is-error';
       item.textContent = `Не удалось подготовить план доработки: ${error.message}`;
       list.append(item);
+      projectTranscriptScroll.followLatest();
     } finally {
       button.disabled = false;
-      button.textContent = 'Обсудить доработку';
+      button.textContent = 'Отправить';
+    }
+  });
+  document.getElementById('project-revision-approved').addEventListener('change', (event) => {
+    document.getElementById('apply-project-revision').disabled = !event.target.checked || !currentProjectRevisionProposal;
+  });
+  document.getElementById('project-revision-apply-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!currentProjectRevisionProposal || !currentProject || !document.getElementById('project-revision-approved').checked) return;
+    const button = document.getElementById('apply-project-revision');
+    const feedback = document.getElementById('project-revision-feedback');
+    button.disabled = true;
+    button.textContent = 'Применяю…';
+    try {
+      const result = await requestJson('/api/simple-app/apply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ proposalId: currentProjectRevisionProposal.proposalId, approved: true })
+      });
+      const changed = (result.manifest?.createdCount || 0) + (result.manifest?.overwrittenCount || 0);
+      feedback.textContent = `Обновление применено. Изменено файлов: ${changed || 3}.`;
+      document.getElementById('project-revision-status').className = 'status-badge status-badge-enabled';
+      document.getElementById('project-revision-status').textContent = 'Применено';
+      currentProjectRevisionProposal = null;
+      document.getElementById('project-revision-approved').checked = false;
+      if (result.project?.id) showProject(await requestJson(`/api/projects/${encodeURIComponent(result.project.id)}`));
+      await loadProjects();
+    } catch (error) {
+      feedback.textContent = `Обновление не применено: ${error.message}`;
+      feedback.classList.add('form-feedback-error');
+    } finally {
+      button.textContent = 'Применить обновление';
+      button.disabled = !currentProjectRevisionProposal || !document.getElementById('project-revision-approved').checked;
     }
   });
   document.getElementById('refresh-safe-configuration').addEventListener('click', loadSafeConfiguration);
@@ -1625,13 +2096,10 @@
     await loadMcpClientStatus();
     await loadMcpConfiguration();
   });
+  document.getElementById('refresh-extensions').addEventListener('click', loadExtensions);
   document.getElementById('add-mcp-server').addEventListener('click', () => {
     addMcpServerEditor();
     setMcpConfigurationFeedback('Новый сервер добавлен в черновик. Заполните обязательные поля и сохраните.');
-  });
-  document.getElementById('add-bcs-preset').addEventListener('click', () => {
-    addMcpServerEditor({ id: 'bcs-mcp-gateway', arguments: ['gateway'], allowedTools: [], runtimeProfile: 'bcs-runtime' });
-    setMcpConfigurationFeedback('Черновик BCS Gateway добавлен с минимальным runtime-профилем HOME/USER/PATH. Укажите абсолютный command и точные разрешённые tools перед сохранением.');
   });
   document.getElementById('mcp-configuration-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -1665,7 +2133,7 @@
       return;
     }
     button.disabled = true;
-    button.textContent = appType === 'fishing-game' ? 'Запускаю последовательные сабчаты…' : 'Планирую в 3 этапа…';
+    button.textContent = appType === 'fishing-game' ? 'Запускаю последовательные сабчаты…' : 'Yuki пишет код…';
     setSimpleAppFeedback('');
     try {
       const design = await requestJson('/api/simple-app/design', {
@@ -1677,7 +2145,7 @@
       renderDesignPhases(design.phases);
       setSimpleAppFeedback(appType === 'fishing-game'
         ? 'Yuki завершила видимые сабчаты по ролям. Игра собрана из фиксированного локального HTML/JS/SVG-шаблона и ждёт вашего подтверждения.'
-        : 'Модель подготовила краткий product-план в три этапа. Файлы остаются детерминированными и ждут вашего подтверждения.');
+        : 'Yuki подготовила план и исходный код для трёх статических файлов. Проверьте список и подтвердите запись в рабочий каталог.');
     } catch (error) {
       currentSimpleAppProposal = null;
       document.getElementById('simple-app-proposal').hidden = true;
@@ -1718,36 +2186,6 @@
     } finally {
       button.textContent = 'Применить план';
       button.disabled = !currentSimpleAppProposal || !document.getElementById('simple-app-approved').checked;
-    }
-  });
-
-  document.getElementById('run-bcs-diagnostics').addEventListener('click', runBcsDiagnostics);
-  document.getElementById('bcs-query-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const query = document.getElementById('bcs-query-input').value.trim();
-    const button = document.getElementById('run-bcs-query');
-    const feedback = document.getElementById('bcs-query-feedback');
-    if (!query) return;
-    button.disabled = true;
-    button.textContent = 'Вызываю MCP…';
-    feedback.textContent = '';
-    feedback.classList.remove('form-feedback-error');
-    try {
-      const result = await requestJson('/api/mcp-client/bcs/search', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query, approved: true })
-      });
-      const isError = renderBcsResult(result);
-      feedback.textContent = isError ? 'BCS вернул ошибку tool. Её подробности показаны ниже; это не ответ чата.' : 'BCS-вызов завершён. Это отдельный результат MCP, не ответ чата.';
-      feedback.classList.toggle('form-feedback-error', isError);
-    } catch (error) {
-      document.getElementById('bcs-query-result').hidden = true;
-      feedback.textContent = `BCS-вызов не выполнен: ${error.message}`;
-      feedback.classList.add('form-feedback-error');
-    } finally {
-      button.disabled = false;
-      button.textContent = 'Выполнить BCS-запрос';
     }
   });
 

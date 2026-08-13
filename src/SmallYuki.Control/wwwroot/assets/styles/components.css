@@ -195,6 +195,11 @@ legend {
  background:#def8eb;
  border:1px solid #b8e8d2
 }
+.status-badge-restart {
+ color:#7a5516;
+ background:#fff3d7;
+ border:1px solid #efd69b
+}
 .inline-actions {
  flex-wrap:wrap
 }

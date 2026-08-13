@@ -1,0 +1,178 @@
+name: Publish standalone release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to rebuild and publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standalone-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate release tag
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Check out the requested tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+      - id: release
+        name: Validate immutable version tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag='${{ inputs.tag || github.ref_name }}'
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tags must match vX.Y.Z; got: $tag" >&2
+            exit 1
+          fi
+          git rev-parse --verify "refs/tags/$tag" >/dev/null
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.rid }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            rid: win-x64
+            archive: zip
+          - os: ubuntu-22.04
+            rid: linux-x64
+            archive: tar.gz
+          - os: macos-14
+            rid: osx-arm64
+            archive: zip
+          - os: macos-13
+            rid: osx-x64
+            archive: zip
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          fetch-depth: 1
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v4.0.0
+        with:
+          global-json-file: global.json
+      - name: Build Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          $asset = "small-yuki-$env:TAG-win-x64.zip"
+          $package = Join-Path $env:RUNNER_TEMP 'small-yuki-package'
+          ./scripts/release/package-windows.ps1 -Rid win-x64 -Version $env:TAG -OutputDirectory $package
+          Compress-Archive -Path (Join-Path $package 'small-yuki') -DestinationPath (Join-Path $env:RUNNER_TEMP $asset)
+          if (Get-ChildItem -LiteralPath $package -Recurse -Filter '*.gguf' | Select-Object -First 1) { throw 'GGUF must not be packaged.' }
+      - name: Build Linux package
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          asset="small-yuki-$TAG-linux-x64.tar.gz"
+          package="$RUNNER_TEMP/small-yuki-package"
+          scripts/release/package-unix.sh linux-x64 "$TAG" "$package"
+          tar -C "$package" -czf "$RUNNER_TEMP/$asset" small-yuki
+          test -x "$package/small-yuki/small-yuki"
+          test -f "$package/small-yuki/control/SmallYuki.Control"
+          test -f "$package/small-yuki/mcp/SmallYuki.Mcp"
+          test -f "$package/small-yuki/acp/SmallYuki.Acp"
+      - name: Build macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RID: ${{ matrix.rid }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Small Yuki.app"
+          SMALL_YUKI_SELF_CONTAINED=1 SMALL_YUKI_TARGET_RID="$RID" SMALL_YUKI_VERSION="${TAG#v}" scripts/build-macos-app.sh "$app"
+          plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" | grep -Fx "${TAG#v}"
+          test -x "$app/Contents/Resources/control/SmallYuki.Control"
+          test -x "$app/Contents/Resources/mcp/SmallYuki.Mcp"
+          test -x "$app/Contents/Resources/acp/SmallYuki.Acp"
+          ! find "$app" -type f -name '*.gguf' -print -quit | grep -q .
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/small-yuki-$TAG-$RID.zip"
+      - name: Upload internal release asset
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.rid }}
+          path: ${{ runner.temp }}/small-yuki-${{ needs.prepare.outputs.tag }}-${{ matrix.rid }}.${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Create or update GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Download verified platform assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify assets, generate checksums, and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          assets=(
+            "small-yuki-$TAG-win-x64.zip"
+            "small-yuki-$TAG-linux-x64.tar.gz"
+            "small-yuki-$TAG-osx-arm64.zip"
+            "small-yuki-$TAG-osx-x64.zip"
+          )
+          [[ "$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')" == "4" ]]
+          for asset in "${assets[@]}"; do
+            test -s "$asset"
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          cat > release-notes.md <<EOF
+          ## Small Yuki $VERSION
+
+          These are self-contained .NET builds for Windows x64, Linux x64, and macOS (Apple Silicon and Intel). A .NET SDK is not required.
+
+          The GGUF model and \`llama-server\` are intentionally not bundled. Download and verify the model named in \`models/model-manifest.json\`, then provide a compatible local \`llama-server\`. See \`docs/releases.md\` in the matching source tag for commands, data locations, and unsigned macOS guidance.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --draft
+            gh release upload "$TAG" "${assets[@]}" SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --draft=false --title "Small Yuki $VERSION" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "${assets[@]}" SHA256SUMS.txt --verify-tag --draft --title "Small Yuki $VERSION" --notes-file release-notes.md
+            gh release edit "$TAG" --draft=false
+          fi

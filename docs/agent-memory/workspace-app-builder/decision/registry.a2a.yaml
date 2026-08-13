@@ -21,9 +21,17 @@ objects:
     updated: "2026-08-08"
   - id: workspace-app-builder.decision.model-assisted-project-lifecycle
     title: Keep model-assisted app creation bounded by a persistent project lifecycle
-    status: approved
-    summary: Model planning is no-write; protected templates and persistent project chats keep the lifecycle safe.
+    status: superseded
+    summary: Superseded by bounded model-source previews; project chats still remain no-write.
     path: model-assisted-project-lifecycle.a2a.yaml
     tags: [apps, model, projects, persistence, security]
     recorded: "2026-08-08"
-    updated: "2026-08-08"
+    updated: "2026-08-09"
+  - id: workspace-app-builder.decision.bounded-model-source-preview
+    title: Generate bounded static source before explicit apply
+    status: approved
+    summary: Model source is normalized to checked index.html, styles.css, and app.js; incomplete or unsafe output never writes.
+    path: bounded-model-source-preview.a2a.yaml
+    tags: [apps, model, preview, filesystem, security]
+    recorded: "2026-08-09"
+    updated: "2026-08-10"

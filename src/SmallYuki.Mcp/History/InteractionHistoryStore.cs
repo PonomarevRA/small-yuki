@@ -11,6 +11,7 @@ public sealed class InteractionHistoryStore(YukiOptions options)
     private readonly string _writeLockPath = Path.Combine(options.DataPath, "history.jsonl.lock");
     private readonly SemaphoreSlim _gate = new(1, 1);
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly byte[] NewLine = [(byte)'\n'];
 
     /// <summary>Appends an interaction durably, coordinating concurrent Control, MCP, and ACP processes.</summary>
     public async Task AppendAsync(
@@ -47,7 +48,7 @@ public sealed class InteractionHistoryStore(YukiOptions options)
             await using var writeLease = await AcquireWriteLeaseAsync(cancellationToken);
             await using var stream = new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, useAsync: true);
             await JsonSerializer.SerializeAsync(stream, entry, SerializerOptions, cancellationToken);
-            await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
+            await stream.WriteAsync(NewLine, cancellationToken);
             await stream.FlushAsync(cancellationToken);
         }
         finally
@@ -100,7 +101,6 @@ public sealed class InteractionHistoryStore(YukiOptions options)
         return entries
             .Where(entry => entry.Operation == "chat" && string.Equals(NormalizeChatId(entry.ChatId) ?? ChatSessionStore.LegacyChatId, normalizedChatId, StringComparison.Ordinal))
             .TakeLast(Math.Clamp(limit, 1, 100))
-            .Reverse()
             .ToArray();
     }
 
@@ -128,7 +128,7 @@ public sealed class InteractionHistoryStore(YukiOptions options)
                 foreach (var entry in retained)
                 {
                     await JsonSerializer.SerializeAsync(stream, entry, SerializerOptions, cancellationToken);
-                    await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
+                    await stream.WriteAsync(NewLine, cancellationToken);
                 }
 
                 await stream.FlushAsync(cancellationToken);

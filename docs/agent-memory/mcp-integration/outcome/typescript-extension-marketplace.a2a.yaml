@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: mcp-integration.outcome.typescript-extension-marketplace
+kind: outcome
+area: mcp-integration
+status: completed
+title: Ship local TypeScript extension catalog and move BCS out of core
+summary: Scenarios now ship as a validated extension; BCS is a separate project and core MCP remains allowlisted.
+recorded: "2026-08-13"
+updated: "2026-08-13"
+tags: [extensions, typescript, mcp, bcs]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ExtensionCatalog.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Extensions/first-party-scenarios/extension.ts
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/ExtensionCatalogTests.cs
+  - kind: document
+    ref: ../small-yuki-bcs-extension/README.md
+payload:
+  change: Removed BCS-specific core behaviour, added a local declarative TypeScript extension catalog and host-bound scenario MCP tools.
+  measurement: Stdio discovery/invoke and extension catalog tests pass; installed bundle returns the first-party extension as active.
+  result: Third-party packages default disabled, integrity failures are isolated, and enablement is restart-gated to match MCP startup binding.
+  next_action: Add a separately approved package installer or remote marketplace only with an explicit trust and update design.

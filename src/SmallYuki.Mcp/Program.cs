@@ -9,6 +9,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Information);
 
 var options = YukiOptions.FromEnvironment();
+var extensionCatalog = new ExtensionCatalog(options);
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<InProcessModelAdmission>();
 builder.Services.AddSingleton<PrivateModelMetrics>();
@@ -26,9 +27,16 @@ builder.Services.AddSingleton<LlamaServerClient>(services => new LlamaServerClie
     services.GetRequiredService<PrivateModelMetrics>(),
     services.GetRequiredService<YukiOperationTelemetry>()));
 builder.Services.AddSingleton<ILocalModelCompleter>(services => services.GetRequiredService<LlamaServerClient>());
+builder.Services.AddSingleton<IAppDesignModelCompleter, AppDesignModelCompleter>();
 builder.Services.AddSingleton<SchemaMicroSkillExecutor>();
-builder.Services.AddSingleton<TaskScenarioCatalog>();
+builder.Services.AddSingleton(extensionCatalog);
+builder.Services.AddSingleton<TaskScenarioCatalog>(services => new TaskScenarioCatalog(options, services.GetRequiredService<ExtensionCatalog>()));
+builder.Services.AddSingleton<ExtensionToolRegistry>();
 builder.Services.AddSingleton<TaskScenarioRunner>();
+builder.Services.AddSingleton<TaskScenarioExecutionRegistry>();
+builder.Services.AddSingleton<TaskScenarioExecutionExecutor>();
+builder.Services.AddHostedService(services => services.GetRequiredService<TaskScenarioExecutionExecutor>());
+builder.Services.AddSingleton<TaskScenarioChatService>();
 builder.Services.AddSingleton<LanceMemoryStore>();
 builder.Services.AddSingleton<LocalPolicyStore>();
 builder.Services.AddSingleton<GlobalBehaviorRulesStore>();
@@ -46,10 +54,12 @@ builder.Services.AddSingleton<ApprovedMcpClientManager>();
 builder.Services.AddSingleton<LocalYukiConfigurationReader>();
 builder.Services.AddSingleton<YukiToolService>();
 
+var extensionTools = new ExtensionToolRegistry(extensionCatalog).CreateMcpTools();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .WithTools(extensionTools);
 
 var app = builder.Build();
 await app.Services.GetRequiredService<LanceMemoryStore>().InitializeAsync();

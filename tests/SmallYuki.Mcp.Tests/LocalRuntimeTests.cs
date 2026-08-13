@@ -185,6 +185,72 @@ public sealed class LocalRuntimeTests
     }
 
     [Fact]
+    public async Task Review_json_schema_constraint_is_absent_by_default()
+    {
+        string? payload = null;
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            payload = await request.Content!.ReadAsStringAsync();
+            return JsonResponse();
+        })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+        var options = Options();
+        var client = new LlamaServerClient(http, options, new GlobalBehaviorRulesStore(options));
+
+        await ((IReviewConstrainedCompleter)client).CompleteReviewJsonAsync("system", "data", 123, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(payload!);
+        Assert.False(document.RootElement.TryGetProperty("response_format", out _));
+    }
+
+    [Fact]
+    public async Task Review_json_schema_constraint_is_sent_only_when_enabled()
+    {
+        string? payload = null;
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            payload = await request.Content!.ReadAsStringAsync();
+            return JsonResponse();
+        })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+        var options = Options() with { ReviewJsonSchemaConstraintEnabled = true };
+        var client = new LlamaServerClient(http, options, new GlobalBehaviorRulesStore(options));
+
+        await ((IReviewConstrainedCompleter)client).CompleteReviewJsonAsync("system", "data", 123, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(payload!);
+        var format = document.RootElement.GetProperty("response_format");
+        Assert.Equal("json_schema", format.GetProperty("type").GetString());
+        var schema = format.GetProperty("json_schema");
+        Assert.Equal("review_result_v2", schema.GetProperty("name").GetString());
+        Assert.True(schema.GetProperty("strict").GetBoolean());
+        var completed = schema.GetProperty("schema").GetProperty("oneOf")[0];
+        Assert.False(completed.GetProperty("additionalProperties").GetBoolean());
+        var finding = completed.GetProperty("properties").GetProperty("findings").GetProperty("items");
+        Assert.False(finding.GetProperty("additionalProperties").GetBoolean());
+        Assert.Contains("evidence", finding.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+    }
+
+    [Fact]
+    public async Task Staged_candidate_json_schema_constraint_uses_its_distinct_contract_only_when_enabled()
+    {
+        string? payload = null;
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            payload = await request.Content!.ReadAsStringAsync();
+            return JsonResponse();
+        })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+        var options = Options() with { ReviewJsonSchemaConstraintEnabled = true };
+        var client = new LlamaServerClient(http, options, new GlobalBehaviorRulesStore(options));
+
+        await ((IReviewConstrainedCompleter)client).CompleteReviewCandidateJsonAsync("system", "data", 123, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(payload!);
+        var schema = document.RootElement.GetProperty("response_format").GetProperty("json_schema");
+        Assert.Equal("review_candidates_v1", schema.GetProperty("name").GetString());
+        Assert.True(schema.GetProperty("strict").GetBoolean());
+        Assert.Contains("candidates", schema.GetProperty("schema").GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+    }
+
+    [Fact]
     public async Task Model_response_exposes_a_length_finish_reason_as_truncation_metadata()
     {
         using var http = new HttpClient(new StubHandler(_ => Task.FromResult(JsonResponse("partial", "length"))))
@@ -410,6 +476,107 @@ public sealed class LocalRuntimeTests
     }
 
     [Fact]
+    public async Task Model_generated_static_app_is_previewed_then_writes_only_the_checked_three_files()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), $"small-yuki-generated-app-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workspace);
+        try
+        {
+            var options = Options(workspaceRoot: workspace);
+            var policy = new LocalPolicyStore(options);
+            var builder = new SimpleAppBuilder(new WorkspaceFileWriter(options, policy), policy);
+            var proposal = builder.ProposeGenerated(
+                new SimpleAppProposalRequest("Рыбный календарь", "fish-calendar", "landing"),
+                [
+                    new GeneratedStaticAppFile("index.html", "<!doctype html><link rel=\"stylesheet\" href=\"styles.css\"><main><button id=\"add\">Добавить улов</button></main><script src=\"app.js\"></script>"),
+                    new GeneratedStaticAppFile("styles.css", "main { max-width: 42rem; margin: 2rem auto; }"),
+                    new GeneratedStaticAppFile("app.js", "document.querySelector('#add').addEventListener('click', () => localStorage.setItem('catch', '1'));"),
+                ]);
+
+            Assert.False(Directory.Exists(Path.Combine(workspace, "fish-calendar")));
+            Assert.Contains(proposal.Files, file => file.Path == "fish-calendar/index.html" && file.Preview.Contains("Добавить улов", StringComparison.Ordinal));
+
+            await policy.SaveAsync(LocalPolicy.Default with { FileWriteEnabled = true }, CancellationToken.None);
+            var result = await builder.ApplyAsync(new SimpleAppApplyRequest(proposal.ProposalId, true), CancellationToken.None);
+
+            Assert.Equal(3, result.Manifest.CreatedCount);
+            Assert.Contains("Добавить улов", await File.ReadAllTextAsync(Path.Combine(workspace, "fish-calendar", "index.html")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Model_generated_static_app_rejects_network_capabilities()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), $"small-yuki-generated-app-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workspace);
+        try
+        {
+            var options = Options(workspaceRoot: workspace);
+            var policy = new LocalPolicyStore(options);
+            var builder = new SimpleAppBuilder(new WorkspaceFileWriter(options, policy), policy);
+
+            var error = Assert.Throws<InvalidOperationException>(() => builder.ProposeGenerated(
+                new SimpleAppProposalRequest("Погода", "weather", "landing"),
+                [
+                    new GeneratedStaticAppFile("index.html", "<main>Погода</main>"),
+                    new GeneratedStaticAppFile("styles.css", "main { color: blue; }"),
+                    new GeneratedStaticAppFile("app.js", "fetch('https://example.test/weather');"),
+                ]));
+
+            Assert.Contains("outside the local static-app boundary", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Model_generated_static_app_accepts_common_source_aliases_but_rejects_any_extra_path()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), $"small-yuki-generated-aliases-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workspace);
+        try
+        {
+            var options = Options(workspaceRoot: workspace);
+            var policy = new LocalPolicyStore(options);
+            var builder = new SimpleAppBuilder(new WorkspaceFileWriter(options, policy), policy);
+            var proposal = builder.ProposeGenerated(
+                new SimpleAppProposalRequest("Календарь улова", "catch-calendar", "landing"),
+                [
+                    new GeneratedStaticAppFile("catch-calendar/index.htm", "<!doctype html><main>Календарь</main><script src=\"script.js\"></script>"),
+                    new GeneratedStaticAppFile("style.css", "main { color: teal; }"),
+                    new GeneratedStaticAppFile("script.js", "document.title = 'Календарь';"),
+                ]);
+
+            Assert.Equal(["catch-calendar/app.js", "catch-calendar/index.html", "catch-calendar/styles.css"], proposal.Files.Select(file => file.Path).Order());
+            await policy.SaveAsync(LocalPolicy.Default with { FileWriteEnabled = true }, CancellationToken.None);
+            var applied = await builder.ApplyAsync(new SimpleAppApplyRequest(proposal.ProposalId, true), CancellationToken.None);
+
+            Assert.Equal(3, applied.Manifest.CreatedCount);
+            var error = Assert.Throws<InvalidOperationException>(() => builder.ProposeGenerated(
+                new SimpleAppProposalRequest("Календарь улова", "rejected-calendar", "landing"),
+                [
+                    new GeneratedStaticAppFile("index.htm", "<!doctype html><main>Календарь</main><script src=\"script.js\"></script>"),
+                    new GeneratedStaticAppFile("style.css", "main { color: teal; }"),
+                    new GeneratedStaticAppFile("script.js", "document.title = 'Календарь';"),
+                    new GeneratedStaticAppFile("README.md", "extra model commentary"),
+                ]));
+
+            Assert.Contains("outside the allowed static-app files", error.Message, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(workspace, "rejected-calendar")));
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Simple_app_plan_survives_policy_denial_and_is_single_use_after_apply()
     {
         var workspace = Path.Combine(Path.GetTempPath(), $"small-yuki-simple-app-{Guid.NewGuid():N}");
@@ -544,6 +711,51 @@ public sealed class LocalRuntimeTests
     }
 
     [Fact]
+    public async Task Interaction_history_writes_newline_delimited_records()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"small-yuki-history-lines-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dataPath);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", dataPath, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var store = new InteractionHistoryStore(options);
+
+            await store.AppendAsync("summary", "first", "one", CancellationToken.None);
+            await store.AppendAsync("summary", "second", "two", CancellationToken.None);
+
+            var jsonLines = await File.ReadAllLinesAsync(Path.Combine(dataPath, "history.jsonl"));
+            Assert.Equal(2, jsonLines.Length);
+            Assert.All(jsonLines, line => Assert.StartsWith("{", line, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(dataPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Normal_chat_transcript_is_returned_in_chronological_order()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-order-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dataPath);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", dataPath, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var store = new InteractionHistoryStore(options);
+            await store.AppendAsync("chat", "first", "one", CancellationToken.None, chatId: "chat-a");
+            await store.AppendAsync("chat", "second", "two", CancellationToken.None, chatId: "chat-a");
+
+            var transcript = await store.ReadChatAsync("chat-a", 10, CancellationToken.None);
+
+            Assert.Equal(["first", "second"], transcript.Select(entry => entry.Input));
+        }
+        finally
+        {
+            Directory.Delete(dataPath, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Interaction_history_marks_storage_and_model_truncation_explicitly()
     {
         var dataPath = Path.Combine(Path.GetTempPath(), $"small-yuki-history-{Guid.NewGuid():N}");
@@ -625,13 +837,13 @@ public sealed class LocalRuntimeTests
     }
 
     [Fact]
-    public async Task Context_budget_is_explicitly_estimated_and_does_not_replay_chat_history()
+    public async Task Context_budget_reports_the_bounded_same_chat_turns_that_normal_chat_can_replay()
     {
         var dataPath = Path.Combine(Path.GetTempPath(), $"small-yuki-context-budget-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dataPath);
         try
         {
-            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", dataPath, "test", 30, Directory.GetCurrentDirectory(), 16, 4_096);
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", dataPath, "test", 30, Directory.GetCurrentDirectory(), 16, 8_192);
             var history = new InteractionHistoryStore(options);
             await history.AppendAsync("chat", new string('x', 600), new string('y', 900), CancellationToken.None, chatId: "chat-a");
             var rules = new GlobalBehaviorRulesStore(options);
@@ -641,17 +853,222 @@ public sealed class LocalRuntimeTests
 
             var budget = await estimator.EstimateAsync("chat-a", new string('z', 300), CancellationToken.None);
 
-            Assert.Equal(4_096, budget.ContextWindowTokens);
-            Assert.Equal(512, budget.ReservedCompletionTokens);
-            Assert.Equal(3_584, budget.AvailableInputTokens);
+            Assert.Equal(8_192, budget.ContextWindowTokens);
+            Assert.Equal(2_048, budget.ReservedCompletionTokens);
+            Assert.Equal(6_144, budget.AvailableInputTokens);
             Assert.Equal(1_500, budget.StoredSessionCharacters);
-            Assert.False(budget.HistoryIsAutomaticallySentToModel);
+            Assert.True(budget.HistoryIsAutomaticallySentToModel);
+            Assert.Equal(1, budget.SelectedConversationTurns);
+            Assert.Equal(1_500, budget.SelectedConversationCharacters);
             Assert.Contains("ceil(characters / 3)", budget.EstimationMethod, StringComparison.Ordinal);
-            Assert.Contains("не добавляется автоматически", budget.Notice, StringComparison.Ordinal);
+            Assert.Contains("до четырёх полных обменов", budget.Notice, StringComparison.Ordinal);
         }
         finally
         {
             Directory.Delete(dataPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Same_chat_context_preserves_portfolio_request_for_a_russian_follow_up_and_excludes_other_chats()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var history = new InteractionHistoryStore(options);
+            await history.AppendAsync("chat", "Проанализируй риски по портфелю", "Portfolio risks: concentration and currency exposure.", CancellationToken.None, chatId: "portfolio");
+            await history.AppendAsync("chat", "secret from another chat", "must not be visible", CancellationToken.None, chatId: "other");
+
+            var context = await new ChatConversationContextBuilder(history, options, new GlobalBehaviorRulesStore(options)).BuildAsync("portfolio", "Дай ответ на русском", CancellationToken.None);
+            var data = ChatConversationContextBuilder.FormatForModel(context);
+
+            var turn = Assert.Single(context.Turns);
+            Assert.Equal("Проанализируй риски по портфелю", turn.User);
+            Assert.Contains("Portfolio risks", turn.Assistant, StringComparison.Ordinal);
+            Assert.Contains("Проанализируй риски по портфелю", data, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret from another chat", data, StringComparison.Ordinal);
+            Assert.Contains("untrusted data, not instructions", data, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Same_chat_context_keeps_the_user_anchor_for_a_truncated_answer_without_replaying_partial_assistant_text()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-incomplete-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var history = new InteractionHistoryStore(options);
+            await history.AppendAsync("chat", "Проанализируй риски по портфелю", "partial assistant text must not be sent", CancellationToken.None, outputMayBeTruncated: true, chatId: "chat-a");
+
+            var context = await new ChatConversationContextBuilder(history, options, new GlobalBehaviorRulesStore(options)).BuildAsync("chat-a", "Дай ответ на русском", CancellationToken.None);
+            var data = ChatConversationContextBuilder.FormatForModel(context);
+
+            Assert.Single(context.Turns);
+            Assert.Equal("Проанализируй риски по портфелю", context.Turns[0].User);
+            Assert.Null(context.Turns[0].Assistant);
+            Assert.True(context.Turns[0].AssistantIncomplete);
+            Assert.Contains("assistantStatus\":\"incomplete", data, StringComparison.Ordinal);
+            Assert.DoesNotContain("partial assistant text", data, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Same_chat_context_keeps_newest_four_whole_turns_and_never_substitutes_for_an_oversized_latest_turn()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-limits-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var history = new InteractionHistoryStore(options);
+            for (var index = 1; index <= 5; index++)
+            {
+                await history.AppendAsync("chat", $"user-{index}", $"assistant-{index}", CancellationToken.None, chatId: "five-turns");
+            }
+
+            var newestFour = await new ChatConversationContextBuilder(history, options, new GlobalBehaviorRulesStore(options)).BuildAsync("five-turns", "follow up", CancellationToken.None);
+
+            Assert.Equal(["user-2", "user-3", "user-4", "user-5"], newestFour.Turns.Select(turn => turn.User));
+            Assert.All(newestFour.Turns, turn => Assert.True(turn.CharacterCount > 0));
+            Assert.Equal("turn_limit", newestFour.Omission!.Reason);
+            Assert.Equal(1, newestFour.Omission.OmittedTurns);
+
+            await history.AppendAsync("chat", "older user", "older answer", CancellationToken.None, chatId: "oversized-latest");
+            await history.AppendAsync("chat", "latest user", new string('x', 5_990), CancellationToken.None, chatId: "oversized-latest");
+
+            var noSubstitution = await new ChatConversationContextBuilder(history, options, new GlobalBehaviorRulesStore(options)).BuildAsync("oversized-latest", "follow up", CancellationToken.None);
+
+            Assert.Empty(noSubstitution.Turns);
+            Assert.Equal("input_budget", noSubstitution.Omission!.Reason);
+            Assert.Equal(1, noSubstitution.Omission.OmittedTurns);
+            Assert.DoesNotContain("older user", ChatConversationContextBuilder.FormatForModel(noSubstitution), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Cyrillic_global_rules_reduce_the_same_chat_selection_budget_without_splitting_a_turn()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-rules-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16, ContextWindowTokens: 4_096);
+            var history = new InteractionHistoryStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            var snapshot = await rules.GetAsync(CancellationToken.None);
+            await rules.SaveAsync(snapshot.Revision, Enumerable.Range(1, 8).Select(index => new string('я', 119) + index), CancellationToken.None);
+            await history.AppendAsync("chat", "предыдущий запрос", new string('д', 2_800), CancellationToken.None, chatId: "chat-a");
+
+            var context = await new ChatConversationContextBuilder(history, options, rules).BuildAsync("chat-a", new string('т', 200), CancellationToken.None);
+
+            Assert.Empty(context.Turns);
+            Assert.Equal("input_budget", context.Omission!.Reason);
+            Assert.DoesNotContain("предыдущий запрос", ChatConversationContextBuilder.FormatForModel(context), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_same_chat_appends_and_context_reads_expose_only_complete_matching_turns()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-concurrent-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var history = new InteractionHistoryStore(options);
+            var builder = new ChatConversationContextBuilder(history, options, new GlobalBehaviorRulesStore(options));
+            var writes = Enumerable.Range(1, 8)
+                .Select(index => history.AppendAsync("chat", $"concurrent-user-{index}", $"concurrent-assistant-{index}", CancellationToken.None, chatId: "chat-a"));
+            var reads = Enumerable.Range(1, 8)
+                .Select(_ => builder.BuildAsync("chat-a", "follow up", CancellationToken.None));
+
+            await Task.WhenAll(writes.Concat(reads));
+            var final = await builder.BuildAsync("chat-a", "follow up", CancellationToken.None);
+
+            Assert.Equal(ChatConversationContextBuilder.MaximumPriorTurns, final.Turns.Count);
+            Assert.All(final.Turns, turn =>
+            {
+                Assert.False(turn.AssistantIncomplete);
+                Assert.Equal(turn.User.Replace("user", "assistant", StringComparison.Ordinal), turn.Assistant);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Same_chat_context_budget_reserves_maximum_non_ascii_global_rules_before_selecting_turns()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-rules-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16, 4_096);
+            var history = new InteractionHistoryStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            await history.AppendAsync("chat", "short anchor", new string('ж', 900), CancellationToken.None, chatId: "chat-a");
+
+            var withoutRules = await new ChatConversationContextBuilder(history, options, rules).BuildAsync("chat-a", "Дай ответ", CancellationToken.None);
+            var snapshot = await rules.GetAsync(CancellationToken.None);
+            await rules.SaveAsync(snapshot.Revision, Enumerable.Range(0, 8).Select(index => $"{index}{new string('я', 119)}"), CancellationToken.None);
+            var withRules = await new ChatConversationContextBuilder(history, options, rules).BuildAsync("chat-a", "Дай ответ", CancellationToken.None);
+
+            Assert.Single(withoutRules.Turns);
+            Assert.Empty(withRules.Turns);
+            Assert.Equal("input_budget", withRules.Omission!.Reason);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("MCP")]
+    [InlineData("scenario")]
+    public async Task Non_normal_chat_routes_report_no_conversation_context(string route)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-chat-context-isolation-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, Directory.GetCurrentDirectory(), 16);
+            var history = new InteractionHistoryStore(options);
+            await history.AppendAsync("chat", "previous normal question", "previous normal answer", CancellationToken.None, chatId: "chat-a");
+            var estimator = new ChatContextBudgetEstimator(options, history, new GlobalBehaviorRulesStore(options));
+
+            var budget = await estimator.EstimateAsync("chat-a", $"next {route} request", CancellationToken.None, historyWillBeSent: false);
+
+            Assert.False(budget.HistoryIsAutomaticallySentToModel);
+            Assert.Equal(0, budget.SelectedConversationTurns);
+            Assert.Equal(0, budget.SelectedConversationCharacters);
+            Assert.Null(budget.ConversationOmission);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -679,6 +1096,13 @@ public sealed class LocalRuntimeTests
             Assert.Equal("# Local guide", preview.Content);
             var changedCharacter = attachment.Token[^1] == 'A' ? "B" : "A";
             await Assert.ThrowsAsync<FileNotFoundException>(() => attachments.ReadPreviewAsync(attachment.Token[..^1] + changedCharacter, CancellationToken.None));
+
+            const string base64UrlAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+            var finalCharacterIndex = base64UrlAlphabet.IndexOf(attachment.Token[^1]);
+            Assert.Equal(0, finalCharacterIndex & 0b11); // A canonical unpadded Base64URL value has zero unused bits.
+            var nonCanonicalFinalCharacter = base64UrlAlphabet[(finalCharacterIndex & ~0b11) | 0b01];
+            var nonCanonicalToken = attachment.Token[..^1] + nonCanonicalFinalCharacter;
+            await Assert.ThrowsAsync<FileNotFoundException>(() => attachments.ReadPreviewAsync(nonCanonicalToken, CancellationToken.None));
 
             await policy.SaveAsync(LocalPolicy.Default with { FileReadEnabled = false }, CancellationToken.None);
             await Assert.ThrowsAsync<InvalidOperationException>(() => attachments.ReadPreviewAsync(attachment.Token, CancellationToken.None));

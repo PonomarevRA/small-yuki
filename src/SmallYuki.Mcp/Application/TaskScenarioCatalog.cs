@@ -12,39 +12,36 @@ public sealed class TaskScenarioCatalog
     private const int MaximumCustomScenarios = 32;
     private static readonly Regex IdPattern = new("^[a-z][a-z0-9-]{1,47}$", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly IReadOnlyDictionary<string, TaskScenarioInfo> BuiltIns =
-        new Dictionary<string, TaskScenarioInfo>(StringComparer.Ordinal)
-        {
-            ["review"] = new("review", "Review", "Evidence-first review with an independent final check.", ["analyze", "review", "summarize"], true),
-            ["summarize"] = new("summarize", "Summarize", "Extract the structure, write a concise summary, then check coverage.", ["analyze", "summarize", "review"], true),
-            ["analyze"] = new("analyze", "Analyze", "Frame the question, analyze supplied evidence, and state a checked recommendation.", ["analyze", "decide", "review"], true),
-            ["plan"] = new("plan", "Plan", "Turn supplied constraints into a small actionable plan and review it.", ["analyze", "plan", "review"], true),
-            ["acceptance"] = new("acceptance", "Acceptance criteria", "Derive testable criteria and independently check their coverage.", ["analyze", "test", "review"], true),
-            ["decision"] = new("decision", "Decision brief", "Compare supplied options, make a bounded recommendation, and check assumptions.", ["analyze", "decide", "review"], true)
-        };
-
     private readonly string _path;
+    private readonly ExtensionCatalog _extensions;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public TaskScenarioCatalog(YukiOptions options)
+    public TaskScenarioCatalog(YukiOptions options, ExtensionCatalog? extensions = null)
     {
         _path = Path.Combine(options.DataPath, "task-scenarios.json");
+        _extensions = extensions ?? new ExtensionCatalog(options);
     }
 
-    /// <summary>Returns built-ins first and then any caller-approved local additions.</summary>
+    /// <summary>Returns enabled TypeScript-package scenarios and then legacy caller-approved local additions.</summary>
     public async Task<IReadOnlyList<TaskScenarioInfo>> ListAsync(CancellationToken cancellationToken)
     {
         var custom = await ReadCustomAsync(cancellationToken);
-        return [.. BuiltIns.Values.OrderBy(item => item.Id, StringComparer.Ordinal), .. custom.OrderBy(item => item.Id, StringComparer.Ordinal)];
+        var extensions = await _extensions.ListEnabledScenariosAsync(cancellationToken);
+        var extensionScenarios = extensions.Select(item => new TaskScenarioInfo(item.Id, item.Title, item.Description, item.Steps, item.IsFirstParty));
+        var duplicate = extensionScenarios.Select(item => item.Id).Intersect(custom.Select(item => item.Id), StringComparer.Ordinal).FirstOrDefault();
+        if (duplicate is not null)
+        {
+            throw new InvalidOperationException($"Legacy scenario '{duplicate}' conflicts with an enabled extension scenario.");
+        }
+
+        return [.. extensionScenarios.OrderBy(item => item.Id, StringComparer.Ordinal), .. custom.OrderBy(item => item.Id, StringComparer.Ordinal)];
     }
 
     public async Task<TaskScenarioInfo> GetAsync(string? id, CancellationToken cancellationToken)
     {
         var normalized = NormalizeId(id);
-        if (BuiltIns.TryGetValue(normalized, out var builtIn))
-        {
-            return builtIn;
-        }
+        var extension = (await _extensions.ListEnabledScenariosAsync(cancellationToken)).SingleOrDefault(item => item.Id == normalized);
+        if (extension is not null) return new TaskScenarioInfo(extension.Id, extension.Title, extension.Description, extension.Steps, extension.IsFirstParty);
 
         var scenario = (await ReadCustomAsync(cancellationToken)).SingleOrDefault(item => item.Id == normalized);
         return scenario ?? throw new KeyNotFoundException($"Task scenario '{normalized}' was not found.");
@@ -58,9 +55,9 @@ public sealed class TaskScenarioCatalog
         try
         {
             var current = await ReadCustomUnsafeAsync(cancellationToken);
-            if (BuiltIns.ContainsKey(validated.Id))
+            if ((await _extensions.ListEnabledScenariosAsync(cancellationToken)).Any(item => item.Id == validated.Id))
             {
-                throw new ArgumentException("Built-in task scenarios cannot be replaced.", nameof(definition));
+                throw new ArgumentException("An enabled extension scenario cannot be replaced.", nameof(definition));
             }
 
             var index = current.FindIndex(item => item.Id == validated.Id);

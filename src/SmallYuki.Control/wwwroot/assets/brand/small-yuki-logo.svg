@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Small Yuki</title>
+  <desc id="description">A friendly cream chihuahua face with large ears on a purple background.</desc>
+  <defs>
+    <linearGradient id="background" x1="76" y1="42" x2="442" y2="478" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7567f4"/>
+      <stop offset="1" stop-color="#4936ce"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="164" y1="140" x2="356" y2="407" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff5dc"/>
+      <stop offset="1" stop-color="#efd39d"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#background)"/>
+  <path d="M163 182 101 83c-11-18 7-38 27-29l111 50Z" fill="#e9bf77" stroke="#312848" stroke-linejoin="round" stroke-width="15"/>
+  <path d="m137 91 45 82-57-52c-7-7-1-19 9-17Z" fill="#f8e3b4"/>
+  <path d="M349 182 411 83c11-18-7-38-27-29l-111 50Z" fill="#e9bf77" stroke="#312848" stroke-linejoin="round" stroke-width="15"/>
+  <path d="m375 91-45 82 57-52c7-7 1-19-9-17Z" fill="#f8e3b4"/>
+  <path d="M140 223c0-95 51-146 116-146s116 51 116 146v97c0 77-51 127-116 127s-116-50-116-127Z" fill="url(#fur)" stroke="#312848" stroke-width="16"/>
+  <path d="M256 153c29 0 60 15 76 39-28-13-67-18-76-18s-48 5-76 18c16-24 47-39 76-39Z" fill="#fff9e9" opacity=".9"/>
+  <ellipse cx="202" cy="260" rx="25" ry="30" fill="#312848"/>
+  <ellipse cx="310" cy="260" rx="25" ry="30" fill="#312848"/>
+  <circle cx="210" cy="251" r="8" fill="#fff"/>
+  <circle cx="318" cy="251" r="8" fill="#fff"/>
+  <path d="M232 312c0-22 11-38 24-38s24 16 24 38c0 18-11 29-24 29s-24-11-24-29Z" fill="#312848"/>
+  <path d="M256 341v14c0 18-14 31-32 31h-16M256 355c0 18 14 31 32 31h16" fill="none" stroke="#312848" stroke-linecap="round" stroke-width="13"/>
+  <path d="M161 318c-18-3-32-10-43-21M351 318c18-3 32-10 43-21" fill="none" stroke="#312848" stroke-linecap="round" stroke-width="11"/>
+  <path d="M184 382c17 25 43 39 72 39s55-14 72-39c-23 13-49 20-72 20s-49-7-72-20Z" fill="#dca6ab"/>
+</svg>

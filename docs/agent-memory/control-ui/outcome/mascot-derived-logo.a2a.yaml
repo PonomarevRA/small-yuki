@@ -1,0 +1,19 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.mascot-derived-logo
+kind: outcome
+area: control-ui
+status: completed
+title: Add mascot-derived browser and standalone logo
+summary: A canonical SVG now supplies the Control UI mark, browser icons and generated macOS AppIcon.icns.
+recorded: "2026-08-10"
+updated: "2026-08-10"
+tags: [branding, browser, macos, logo]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/brand/small-yuki-logo.svg
+  - kind: config
+    ref: scripts/build-macos-app.sh
+payload:
+  change: Added a vector chihuahua mark, browser favicon and touch icon, and deterministic macOS icon generation.
+  result: The temporary generated AppIcon.icns contained ten icon representations and the touch icon measured 180x180.
+  next_action: Keep the SVG as the canonical artwork and regenerate raster icons only with the supplied scripts.

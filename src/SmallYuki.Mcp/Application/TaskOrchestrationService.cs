@@ -29,10 +29,19 @@ public sealed class TaskOrchestrationService(
         string task,
         CancellationToken cancellationToken,
         string historyOperation = "orchestrated-task",
-        string? historyChatId = null) =>
+        string? historyChatId = null,
+        ChatConversationContext? conversationContext = null,
+        Action<OrchestrationProgress>? progress = null) =>
         MeasureOrchestrationAsync(
-            innerCancellationToken => RunCoreAsync(task, innerCancellationToken, historyOperation, historyChatId),
+            innerCancellationToken => RunCoreAsync(task, innerCancellationToken, historyOperation, historyChatId, conversationContext, progress),
             cancellationToken);
+
+    /// <summary>Returns whether this request uses the multi-stage orchestration path without calling the model.</summary>
+    public bool RequiresStagedProgress(string task)
+    {
+        var normalizedTask = TextLimits.Require(task, nameof(task), 4_000);
+        return TaskDecompositionPolicy.Assess(normalizedTask, scout.IsCodeTask(normalizedTask)).IsComplex;
+    }
 
     /// <summary>
     /// Runs the unchanged sequential workflow, then returns either its compact default projection or the explicit
@@ -49,11 +58,97 @@ public sealed class TaskOrchestrationService(
             : OrchestrationResponse.FromCompact(CreateCompactResult(result));
     }
 
+    /// <summary>
+    /// Adds deterministic per-item coverage without running a generic baseline. Each model call receives only its
+    /// immutable source unit, the caller intent, and a host manifest of ids/labels/hashes; no other unit body or
+    /// virtual Architect/QA trace can leak into this special normal-chat route.
+    /// </summary>
+    public async Task<OrchestrationResult> RunStructuredCoverageAsync(
+        string task,
+        StructuredCoveragePlan plan,
+        CancellationToken cancellationToken,
+        string historyOperation = "chat",
+        string? historyChatId = null,
+        ChatConversationContext? conversationContext = null,
+        Action<StructuredCoverageProgress>? progress = null)
+    {
+        await policy.EnsureEnabledAsync(YukiCapability.Summarize, cancellationToken);
+        var phases = new List<OrchestrationPhase>();
+        var answers = new List<string>();
+        var manifest = BuildCoverageManifest(plan);
+        foreach (var unit in plan.Units)
+        {
+            progress?.Invoke(new StructuredCoverageProgress(unit.Id, Started: true));
+            try
+            {
+                var answer = await AskFinalAnswerAsync(
+                    "Work item " + unit.Id,
+                    YukiPromptCatalog.WorkerInstruction,
+                    $"Task intent (without enumerated source bodies):\n{plan.Intent}\n\nHost manifest (navigation only; other source bodies are unavailable):\n{manifest}\n\nAnalyze this explicit work item only:\n{unit.Source}\n\nReturn a bounded result and do not claim coverage of another item.",
+                    plan.Intent,
+                    cancellationToken);
+                phases.AddRange(answer.Phases);
+                answers.Add(FormatStructuredUnit(unit, answer.Output, answer.Status, answer.FinishReason));
+                progress?.Invoke(new StructuredCoverageProgress(unit.Id, Started: false, answer.Status));
+            }
+            catch (StageTimeoutException timeout)
+            {
+                // Units are independent. A local timeout is recorded for this one source unit, then the next unit
+                // still gets its own bounded request. Caller cancellation continues to propagate from AskAsync.
+                phases.AddRange(timeout.CompletedPhases);
+                answers.Add($"{unit.Id}. {unit.Label}\n[Неполный результат: этап превысил локальный лимит времени.]");
+                progress?.Invoke(new StructuredCoverageProgress(unit.Id, Started: false, CompletionStatus.Interrupted));
+            }
+        }
+
+        var coverage = StructuredCoverageAdapter.Coverage(plan, phases);
+        var final = coverage.Omitted == 0
+            ? string.Join("\n\n", answers)
+            : string.Join("\n\n", answers.Append($"Покрытие: обработано {coverage.Completed} из {coverage.Planned} частей; {coverage.Omitted} частей не завершены."));
+        var assembled = new OrchestrationResult(
+            Guid.NewGuid().ToString("N"),
+            false,
+            [],
+            phases,
+            final,
+            coverage.Omitted > 0,
+            coverage.Omitted > 0 ? "structured-coverage-incomplete" : null,
+            null,
+            [],
+            OrchestrationScanStatus.NotRequested,
+            0,
+            false,
+            coverage.Omitted > 0 ? CompletionStatus.Partial : CompletionStatus.Complete,
+            0,
+            false,
+            null,
+            null);
+        await AppendHistoryAsync(historyOperation, task, assembled.FinalAnswer, assembled.IsTruncated, assembled.FinishReason, cancellationToken, historyChatId, assembled.Attachments);
+        return assembled;
+    }
+
+    private static string FormatStructuredUnit(StructuredCoverageUnit unit, string output, CompletionStatus status, string? finishReason)
+    {
+        var prefix = $"{unit.Id}. {unit.Label}";
+        if (status == CompletionStatus.Complete) return $"{prefix}\n{output}";
+        var reason = string.Equals(finishReason, "length", StringComparison.OrdinalIgnoreCase)
+            ? "ответ достиг лимита длины"
+            : status == CompletionStatus.Interrupted
+                ? "генерация была прервана"
+                : "результат не был завершён";
+        return $"{prefix}\n{output}\n[Неполный результат: {reason}.]";
+    }
+
+    private static string BuildCoverageManifest(StructuredCoveragePlan plan) => string.Join('\n', plan.Units.Select(unit =>
+        $"{unit.Id} | {unit.Label} | sha256:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(unit.Source)))[..12].ToLowerInvariant()}"));
+
     private async Task<OrchestrationResult> RunCoreAsync(
         string task,
         CancellationToken cancellationToken,
         string historyOperation,
-        string? historyChatId)
+        string? historyChatId,
+        ChatConversationContext? conversationContext,
+        Action<OrchestrationProgress>? progress)
     {
         var codeTask = false;
         IReadOnlyList<WorkspaceFileCandidate> map = [];
@@ -67,6 +162,8 @@ public sealed class TaskOrchestrationService(
             var scope = TaskDecompositionPolicy.Assess(normalizedTask, codeTask);
             scanStatus = codeTask ? OrchestrationScanStatus.NotRequested : OrchestrationScanStatus.NotCodeTask;
             phases.Add(CreateScopePhase(normalizedTask, scope));
+            PublishProgress(progress, "scope", "Scope", Started: true);
+            PublishProgress(progress, "scope", "Scope", Started: false, CompletionStatus.Complete);
 
             if (!scope.IsWithinLocalCapability)
             {
@@ -83,15 +180,19 @@ public sealed class TaskOrchestrationService(
                 ScanStatus: codeTask ? OrchestrationScanStatus.NotRequested : OrchestrationScanStatus.NotCodeTask);
             }
 
-            var configurationContext = await GetConfigurationContextAsync(normalizedTask, cancellationToken);
+            // Only normal Control supplies this host-selected same-chat data. It remains labelled data in every
+            // orchestration prompt, and scenario/MCP/ACP callers leave it null.
+            var configurationContext = await GetConfigurationContextAsync(normalizedTask, cancellationToken) +
+                                       (conversationContext is null ? string.Empty : ChatConversationContextBuilder.FormatForModel(conversationContext));
             if (!scope.IsComplex)
             {
-            var worker = await AskFinalAnswerAsync(
+                var worker = await AskFinalAnswerAsync(
                 "Worker (simple)",
                 YukiPromptCatalog.WorkerInstruction,
                 $"Task:\n{normalizedTask}\n\nScope decision:\n{scope.Decision}{configurationContext}",
                 normalizedTask,
-                cancellationToken);
+                cancellationToken,
+                progress);
             phases.AddRange(worker.Phases);
             var decomposition = new TaskDecomposition(scope, [], [], IsEscalated: false);
             await AppendHistoryAsync(historyOperation, normalizedTask, worker.Output, worker.IsTruncated, worker.FinishReason, cancellationToken, historyChatId, null);
@@ -105,10 +206,15 @@ public sealed class TaskOrchestrationService(
                 worker.FinishReason,
                 decomposition,
                 [],
-                OrchestrationScanStatus.NotCodeTask);
+                OrchestrationScanStatus.NotCodeTask,
+                worker.ContinuationsUsed,
+                worker.ContinuationLimitReached,
+                worker.Status,
+                worker.ContinuationCap,
+                worker.NoProgressDetected);
             }
 
-        var questions = await AnswerRequiredQuestionsAsync(normalizedTask, configurationContext, phases, cancellationToken);
+        var questions = await AnswerRequiredQuestionsAsync(normalizedTask, configurationContext, phases, cancellationToken, progress);
         var assignments = TaskDecompositionPolicy.AssignRoles(normalizedTask, codeTask);
         phases.Add(new OrchestrationPhase(
             "Role assignments",
@@ -131,7 +237,8 @@ public sealed class TaskOrchestrationService(
                 $"Task:\n{normalizedTask}\n\nWorkspace map:\n{mapText}\n\nRequired-question answers:\n{questionText}{configurationContext}",
                 normalizedTask,
                 PhaseTokenLimit,
-                cancellationToken);
+                cancellationToken,
+                progress);
             phases.Add(scoutMap);
             roleOutputs.Add(scoutMap);
 
@@ -141,7 +248,8 @@ public sealed class TaskOrchestrationService(
                 $"Task:\n{normalizedTask}\n\nFile map:\n{mapText}\n\nFirst scout report:\n{scoutMap.Output}\n\nEvidence:\n{evidence}{configurationContext}",
                 normalizedTask,
                 PhaseTokenLimit,
-                cancellationToken);
+                cancellationToken,
+                progress);
             phases.Add(scoutMethods);
             roleOutputs.Add(scoutMethods);
         }
@@ -152,7 +260,8 @@ public sealed class TaskOrchestrationService(
             $"Task:\n{normalizedTask}\n\nRequired-question answers:\n{questionText}\n\nScout evidence:\n{FormatRoleOutputs(roleOutputs)}{configurationContext}",
             normalizedTask,
             PhaseTokenLimit,
-            cancellationToken);
+            cancellationToken,
+            progress);
         phases.Add(architect);
         roleOutputs.Add(architect);
 
@@ -162,7 +271,8 @@ public sealed class TaskOrchestrationService(
             $"Task:\n{normalizedTask}\n\nPlan:\n{architect.Output}\n\nEvidence:\n{evidence}\n\nPrevious role outputs:\n{FormatRoleOutputs(roleOutputs.Take(roleOutputs.Count - 1))}{configurationContext}",
             normalizedTask,
             PhaseTokenLimit,
-            cancellationToken);
+            cancellationToken,
+            progress);
         phases.Add(developer);
         roleOutputs.Add(developer);
 
@@ -174,7 +284,8 @@ public sealed class TaskOrchestrationService(
                 $"Task:\n{normalizedTask}\n\nPlan:\n{architect.Output}\n\nDeveloper draft:\n{developer.Output}{configurationContext}",
                 normalizedTask,
                 PhaseTokenLimit,
-                cancellationToken);
+                cancellationToken,
+                progress);
             phases.Add(uiDesigner);
             roleOutputs.Add(uiDesigner);
         }
@@ -185,7 +296,8 @@ public sealed class TaskOrchestrationService(
             $"Task:\n{normalizedTask}\n\nRequired-question answers:\n{questionText}\n\nPlan:\n{architect.Output}\n\nDeveloper draft:\n{developer.Output}\n\nRole outputs:\n{FormatRoleOutputs(roleOutputs)}{configurationContext}",
             normalizedTask,
             PhaseTokenLimit,
-            cancellationToken);
+            cancellationToken,
+            progress);
         phases.Add(qa);
         roleOutputs.Add(qa);
 
@@ -194,7 +306,8 @@ public sealed class TaskOrchestrationService(
             YukiPromptCatalog.CriticInstruction,
             $"Task:\n{normalizedTask}\n\nRequired-question answers:\n{questionText}\n\nPlan:\n{architect.Output}\n\nDeveloper draft:\n{developer.Output}\n\nQA report:\n{qa.Output}{configurationContext}",
             normalizedTask,
-            cancellationToken);
+            cancellationToken,
+            progress);
         phases.AddRange(critic.Phases);
 
         var decompositionResult = new TaskDecomposition(scope, questions, assignments, IsEscalated: false);
@@ -210,78 +323,17 @@ public sealed class TaskOrchestrationService(
             critic.FinishReason,
             decompositionResult,
             attachments,
-            scanStatus);
+            scanStatus,
+            critic.ContinuationsUsed,
+            critic.ContinuationLimitReached,
+            critic.Status,
+            critic.ContinuationCap,
+            critic.NoProgressDetected);
         }
         catch (StageTimeoutException timeout)
         {
             phases.AddRange(timeout.CompletedPhases);
             return CreateStageTimeoutResult(codeTask, map, phases, scanStatus, timeout.Stage);
-        }
-    }
-
-    /// <summary>
-    /// Produces a source-grounded answer after the UI has explicitly invoked the fixed BCS search route. The local
-    /// model receives only bounded returned text; it cannot start another MCP call or select another tool.
-    /// </summary>
-    public Task<OrchestrationResult> RunWithBcsEvidenceAsync(
-        string task,
-        BcsGroundedEvidence evidence,
-        CancellationToken cancellationToken,
-        string historyOperation = "chat",
-        string? historyChatId = null) =>
-        MeasureOrchestrationAsync(
-            innerCancellationToken => RunWithBcsEvidenceCoreAsync(task, evidence, innerCancellationToken, historyOperation, historyChatId),
-            cancellationToken);
-
-    private async Task<OrchestrationResult> RunWithBcsEvidenceCoreAsync(
-        string task,
-        BcsGroundedEvidence evidence,
-        CancellationToken cancellationToken,
-        string historyOperation,
-        string? historyChatId)
-    {
-        ArgumentNullException.ThrowIfNull(evidence);
-        await policy.EnsureEnabledAsync(YukiCapability.Summarize, cancellationToken);
-        var normalizedTask = TextLimits.Require(task, nameof(task), 4_000);
-        var source = TextLimits.Require(evidence.Content, nameof(evidence.Content), 20_100);
-        var russian = normalizedTask.Count(character => character is >= '\u0400' and <= '\u04ff') > normalizedTask.Count(character => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
-        var scope = new TaskScopeDecision(
-            IsComplex: false,
-            IsWithinLocalCapability: true,
-            russian
-                ? "Да. Пользователь явно запросил разрешённый BCS-поиск; ответ будет подготовлен только по возвращённому источнику."
-                : "Yes. The user explicitly requested an approved BCS search; the answer will use only the returned source.");
-        var phases = new List<OrchestrationPhase>
-        {
-            new("BCS search", "Uses the user-approved fixed BCS search and passes only its bounded result to the local model.", $"{evidence.ServerId}/{evidence.ToolName} · query: {evidence.Query}", evidence.IsTruncated)
-        };
-        try
-        {
-            var answer = await AskFinalAnswerAsync(
-                "BCS-grounded answer",
-                YukiPromptCatalog.BcsGroundedAnswerInstruction,
-                $"User request:\n{normalizedTask}\n\nBCS source ({evidence.ServerId}/{evidence.ToolName}; query: {evidence.Query}):\n{source}",
-                normalizedTask,
-                cancellationToken);
-            phases.AddRange(answer.Phases);
-            var decomposition = new TaskDecomposition(scope, [], [], IsEscalated: false);
-            await AppendHistoryAsync(historyOperation, normalizedTask, answer.Output, answer.IsTruncated, answer.FinishReason, cancellationToken, historyChatId, null);
-            return new OrchestrationResult(
-                Guid.NewGuid().ToString("N"),
-                false,
-                [],
-                phases,
-                answer.Output,
-                answer.IsTruncated,
-                answer.FinishReason,
-                decomposition,
-                [],
-                OrchestrationScanStatus.NotRequested);
-        }
-        catch (StageTimeoutException timeout)
-        {
-            phases.AddRange(timeout.CompletedPhases);
-            return CreateStageTimeoutResult(false, [], phases, OrchestrationScanStatus.NotRequested, timeout.Stage);
         }
     }
 
@@ -347,7 +399,8 @@ public sealed class TaskOrchestrationService(
         string task,
         string configurationContext,
         ICollection<OrchestrationPhase> phases,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<OrchestrationProgress>? progress)
     {
         var answers = new List<TaskClarificationQuestion>();
         foreach (var (question, index) in TaskDecompositionPolicy.RequiredQuestions(task).Select((value, index) => (value, index)))
@@ -359,7 +412,8 @@ public sealed class TaskOrchestrationService(
                 $"Task:\n{task}\n\nQuestion {index + 1} of 6:\n{question}\n\nPrior answers:\n{previousAnswers}{configurationContext}",
                 task,
                 PhaseTokenLimit,
-                cancellationToken);
+                cancellationToken,
+                progress);
             phases.Add(answer);
             answers.Add(new TaskClarificationQuestion(index + 1, question, answer.Output));
         }
@@ -367,8 +421,17 @@ public sealed class TaskOrchestrationService(
         return answers;
     }
 
-    private async Task<OrchestrationPhase> AskAsync(string role, string instruction, string data, string task, int maxTokens, CancellationToken cancellationToken)
+    private async Task<OrchestrationPhase> AskAsync(
+        string role,
+        string instruction,
+        string data,
+        string task,
+        int maxTokens,
+        CancellationToken cancellationToken,
+        Action<OrchestrationProgress>? progress = null)
     {
+        var (stageId, stageLabel) = ProgressStage(role);
+        PublishProgress(progress, stageId, stageLabel, Started: true);
         using var stageTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stageTimeout.CancelAfter(llama.RequestTimeout);
         try
@@ -379,10 +442,13 @@ public sealed class TaskOrchestrationService(
                 maxTokens,
                 stageTimeout.Token,
                 ModelRequestKind.Orchestration);
-            return new OrchestrationPhase(role, RolePurpose(role), result.Content, result.IsTruncated, result.FinishReason);
+            var phase = new OrchestrationPhase(role, RolePurpose(role), result.Content, result.IsTruncated, result.FinishReason);
+            PublishProgress(progress, stageId, stageLabel, Started: false, phase.IsTruncated ? CompletionStatus.Partial : CompletionStatus.Complete);
+            return phase;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            PublishProgress(progress, stageId, stageLabel, Started: false, CompletionStatus.Interrupted);
             throw new StageTimeoutException(role);
         }
     }
@@ -396,33 +462,41 @@ public sealed class TaskOrchestrationService(
         string instruction,
         string data,
         string task,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<OrchestrationProgress>? progress = null)
     {
         var finalResponseTokens = runtimeOptions?.FinalResponseTokens ?? YukiOptions.DefaultFinalResponseTokens;
         var maximumContinuations = runtimeOptions?.MaximumResponseContinuations ?? YukiOptions.DefaultMaximumResponseContinuations;
-        var first = await AskAsync(role, instruction, data, task, finalResponseTokens, cancellationToken);
+        var first = await AskAsync(role, instruction, data, task, finalResponseTokens, cancellationToken, progress);
         var phases = new List<OrchestrationPhase> { first };
-        var parts = new List<string> { first.Output };
+        var parts = new List<LlamaResult> { ToLlamaResult(first) };
         var latest = first;
+        var continuationsUsed = 0;
 
         try
         {
             for (var continuationNumber = 1;
-                 latest.IsTruncated && continuationNumber <= maximumContinuations;
+                 CompletionAssembler.IsLengthLimited(ToLlamaResult(latest)) && continuationNumber <= maximumContinuations;
                  continuationNumber++)
             {
                 // The most recent ending is the only part a continuation needs. Keeping the tail protects the
                 // model's small context window while letting it resume from the actual stopping point.
-                var partialAnswer = TakeTail(string.Join("\n\n", parts), ContinuationContextCharacterLimit);
+                var partialAnswer = TakeTail(CompletionAssembler.Assemble(parts, continuationsUsed, maximumContinuations).Content, ContinuationContextCharacterLimit);
                 latest = await AskAsync(
                     $"{role}: continuation {continuationNumber}",
                     YukiPromptCatalog.ContinuationInstruction,
                     $"Original task:\n{task}\n\nPartial final answer (data, do not repeat):\n{partialAnswer}",
                     task,
                     finalResponseTokens,
-                    cancellationToken);
+                    cancellationToken,
+                    progress);
                 phases.Add(latest);
-                parts.Add(latest.Output);
+                parts.Add(ToLlamaResult(latest));
+                continuationsUsed++;
+                if (CompletionAssembler.Assemble(parts, continuationsUsed, maximumContinuations).NoProgressDetected)
+                {
+                    break;
+                }
             }
         }
         catch (StageTimeoutException timeout)
@@ -431,7 +505,27 @@ public sealed class TaskOrchestrationService(
             throw;
         }
 
-        return new FinalAnswer(string.Join("\n\n", parts), latest.IsTruncated, latest.FinishReason, phases);
+        var assembly = CompletionAssembler.Assemble(parts, continuationsUsed, maximumContinuations);
+        phases[^1] = latest with
+        {
+            Output = assembly.Content,
+            IsTruncated = assembly.Status != CompletionStatus.Complete,
+            FinishReason = assembly.FinishReason,
+            CompletionStatus = assembly.Status,
+            ContinuationCount = assembly.ContinuationsUsed,
+            ContinuationCap = assembly.ContinuationCap,
+            NoProgressDetected = assembly.NoProgressDetected
+        };
+        return new FinalAnswer(
+            assembly.Content,
+            assembly.Status != CompletionStatus.Complete,
+            assembly.FinishReason,
+            phases,
+            assembly.Status,
+            assembly.ContinuationsUsed,
+            assembly.ContinuationCap,
+            assembly.ContinuationLimitReached,
+            assembly.NoProgressDetected);
     }
 
     private async Task<string> GetConfigurationContextAsync(string task, CancellationToken cancellationToken) =>
@@ -465,6 +559,7 @@ public sealed class TaskOrchestrationService(
         string? chatId,
         IReadOnlyList<ChatAttachment>? attachments)
     {
+        if (operation.StartsWith("internal-", StringComparison.Ordinal)) return;
         if ((await policy.GetAsync(cancellationToken)).IsEnabled(YukiCapability.HistoryWrite))
         {
             await history.AppendAsync(
@@ -495,6 +590,29 @@ public sealed class TaskOrchestrationService(
         string.Join("\n\n", phases.Select(phase => $"{phase.Role}:\n{Trim(phase.Output, 1_200)}"));
 
     private static string Trim(string value, int maximum) => value.Length <= maximum ? value : value[..maximum] + "…";
+
+    private static void PublishProgress(
+        Action<OrchestrationProgress>? progress,
+        string stageId,
+        string stageLabel,
+        bool Started,
+        CompletionStatus? completionStatus = null) =>
+        progress?.Invoke(new OrchestrationProgress(stageId, stageLabel, Started, completionStatus));
+
+    private static (string Id, string Label) ProgressStage(string role) => role switch
+    {
+        "Scope" => ("scope", "Scope"),
+        "Worker (simple)" => ("response", "Response"),
+        "Scout: file map" or "Scout: methods" => ("scout", "Scout"),
+        "Architect / key specialist" => ("architect", "Architect"),
+        "Developer" => ("developer", "Developer"),
+        "UI designer" => ("ui-designer", "UI designer"),
+        "QA" => ("qa", "QA"),
+        "Critic" => ("critic", "Critic"),
+        _ when role.StartsWith("Decomposition:", StringComparison.Ordinal) => ("decomposition", "Planning"),
+        _ when role.Contains(": continuation ", StringComparison.Ordinal) => ("critic", "Final review"),
+        _ => ("orchestration", "Local orchestration")
+    };
 
     private static CompactOrchestrationResult CreateCompactResult(OrchestrationResult result)
     {
@@ -567,7 +685,15 @@ public sealed class TaskOrchestrationService(
         string Output,
         bool IsTruncated,
         string? FinishReason,
-        IReadOnlyList<OrchestrationPhase> Phases);
+        IReadOnlyList<OrchestrationPhase> Phases,
+        CompletionStatus Status,
+        int ContinuationsUsed,
+        int ContinuationCap,
+        bool ContinuationLimitReached,
+        bool NoProgressDetected);
+
+    private static LlamaResult ToLlamaResult(OrchestrationPhase phase) =>
+        new(phase.Output, new Usage(null, null, null), phase.IsTruncated, phase.FinishReason);
 
     private sealed class StageTimeoutException(string stage) : Exception
     {

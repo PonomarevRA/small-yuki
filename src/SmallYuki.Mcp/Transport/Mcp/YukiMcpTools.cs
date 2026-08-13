@@ -7,6 +7,26 @@ namespace SmallYuki.Mcp;
 [McpServerToolType]
 public static class YukiMcpTools
 {
+    [McpServerTool(Name = "list_extensions", Title = "List local extensions", ReadOnly = true)]
+    [Description("Lists locally installed TypeScript extension packages and their validated enablement state. It never downloads packages or executes TypeScript.")]
+    public static Task<IReadOnlyList<YukiExtensionInfo>> ListExtensions(
+        ExtensionCatalog catalog,
+        CancellationToken cancellationToken) =>
+        catalog.ListAsync(cancellationToken);
+
+    [McpServerTool(Name = "set_extension_enabled", Title = "Enable or disable local extension", ReadOnly = false, Idempotent = true)]
+    [Description("Changes the local enabled state of one validated marketplace extension. It cannot install, download, modify package files, or disable first-party scenarios.")]
+    public static async Task<YukiExtensionStateChange> SetExtensionEnabled(
+        ExtensionCatalog catalog,
+        [Description("Installed lowercase extension id.")] string extensionId,
+        [Description("True to enable; false to disable.")] bool enabled,
+        [Description("Must be true for this local state change.")] bool approved,
+        CancellationToken cancellationToken)
+    {
+        if (!approved) throw new InvalidOperationException("Set approved to true to change extension state.");
+        return await catalog.SetEnabledAsync(extensionId, enabled, cancellationToken);
+    }
+
     [McpServerTool(Name = "get_a2a_delegation_capabilities", Title = "Get A2A delegation capabilities", ReadOnly = true)]
     [Description("Returns the declared local microtask capability card for agents using MCP stdio. It does not call the model or inspect the workspace.")]
     public static A2aDelegationCapabilityCard GetA2aDelegationCapabilities() =>
@@ -31,16 +51,16 @@ public static class YukiMcpTools
         service.ExtractAsync(text, kind, cancellationToken);
 
     [McpServerTool(Name = "run_schema_micro_skill", Title = "Run a schema micro-skill", ReadOnly = true)]
-    [Description("Runs one local JSON-only micro-skill on caller-supplied snippets. Supported kinds: classify_issue, extract_acceptance_criteria, make_test_matrix, normalize_changelog, review_diff_checklist. Invalid model JSON returns a schema-invalid escalation and is never retried.")]
+    [Description("Runs one local JSON-only micro-skill on caller-supplied snippets. Review kinds are evidence-only: Yuki never reads a repository or diff itself. Opt-in review_diff_checklist_staged evaluates atomic caller fragments in at most three candidate calls plus one verifier; minimal_evidence_review requires task.review.evidenceGraph and returns an evidence verdict.")]
     public static Task<SchemaMicroSkillResult> RunSchemaMicroSkill(
         SchemaMicroSkillExecutor executor,
-        [Description("Closed task card with kind, goal, input, and expected format.")] DelegationTaskCard task,
-        [Description("Optional caller-provided snippets. Yuki does not discover or read files for this tool.")] DelegationSnippet[]? snippets,
+        [Description("Closed task card. Review modes/invariants apply to review_diff_checklist and explicit opt-in review_diff_checklist_staged; minimal_evidence_review uses evidenceGraph RiskGates.")] DelegationTaskCard task,
+        [Description("Caller-provided snippets. Staged review requires atomic source/line/contextRole fragments no larger than 2400 characters; Yuki never discovers or reads files.")] DelegationSnippet[]? snippets,
         CancellationToken cancellationToken) =>
         executor.ExecuteAsync(new SchemaMicroSkillRequest(task, snippets), cancellationToken);
 
     [McpServerTool(Name = "delegate_a2a_microtask", Title = "Delegate an A2A microtask", ReadOnly = true)]
-    [Description("Executes one declared A2A-over-MCP schema microtask from a caller-owned task card and explicit snippets. It makes at most one local model call; unsupported input or invalid JSON returns a structured escalation.")]
+    [Description("Executes one declared A2A-over-MCP schema microtask from a caller-owned task card and explicit snippets. review_diff_checklist never reads a repository or diff itself; missing related concurrency/error-path snippets yield insufficient_context without a model call. It otherwise makes at most one local model call.")]
     public static Task<SchemaMicroSkillResult> DelegateA2aMicrotask(
         SchemaMicroSkillExecutor executor,
         [Description("Closed task card. Supported kinds are listed by get_a2a_delegation_capabilities.")] DelegationTaskCard task,
@@ -55,6 +75,13 @@ public static class YukiMcpTools
         CancellationToken cancellationToken) =>
         catalog.ListAsync(cancellationToken);
 
+    [McpServerTool(Name = "select_task_scenario", Title = "Select task scenario", ReadOnly = true)]
+    [Description("Deterministically selects the project-preview, manual slash-command, unique built-in automatic scenario, or orchestration route. It never calls a model, reads files, or discovers custom scenarios.")]
+    public static TaskScenarioSelection SelectTaskScenario(
+        [Description("Current user task, up to 4,000 characters. Manual commands use /<scenario> <task> or /scenario <scenario> <task>.")] string message,
+        [Description("True only when the caller explicitly requests a project file-update preview.")] bool prepareFileUpdate = false) =>
+        TaskScenarioSelector.Select(message, prepareFileUpdate);
+
     [McpServerTool(Name = "run_task_scenario", Title = "Run a task scenario", ReadOnly = true)]
     [Description("Runs a declared multi-stage local scenario using caller-supplied task, input, and optional explicit snippets. The small model receives bounded stage context only; it never reads files or invokes external tools.")]
     public static Task<TaskScenarioRunResult> RunTaskScenario(
@@ -65,6 +92,34 @@ public static class YukiMcpTools
         [Description("Optional caller-owned evidence. Yuki never discovers files for a scenario.")] DelegationSnippet[]? snippets,
         CancellationToken cancellationToken) =>
         runner.RunAsync(new TaskScenarioRunRequest(scenarioId, task, input, snippets), cancellationToken);
+
+    [McpServerTool(Name = "start_task_scenario", Title = "Start task scenario with progress", ReadOnly = true)]
+    [Description("Starts an opt-in bounded local scenario and returns immediately with an in-process execution id and capability key. Use get_execution_progress for host-confirmed code-owned stage lifecycle and get_execution_result for the final artifact. Progress never contains prompts, caller material, model output, or hidden reasoning.")]
+    public static Task<ScenarioExecutionAdmission> StartTaskScenario(
+        TaskScenarioExecutionExecutor executor,
+        [Description("Scenario id returned by list_task_scenarios.")] string scenarioId,
+        [Description("Concrete task for this run, up to 4,000 characters.")] string task,
+        [Description("Caller-owned material, up to 12,000 characters together with snippets.")] string? input,
+        [Description("Optional caller-owned evidence. Yuki never discovers files for a scenario.")] DelegationSnippet[]? snippets,
+        CancellationToken cancellationToken) =>
+        executor.StartAsync(new TaskScenarioRunRequest(scenarioId, task, input, snippets), cancellationToken);
+
+    [McpServerTool(Name = "get_execution_progress", Title = "Get execution progress", ReadOnly = true)]
+    [Description("Reads one capability-protected execution-progress/v1 snapshot. The snapshot contains only fixed host stage labels and lifecycle states, never reasoning, prompt, source, or model output. Set afterSequence to return only newer events.")]
+    public static ScenarioExecutionProgressRead GetExecutionProgress(
+        TaskScenarioExecutionRegistry registry,
+        [Description("Execution id returned by start_task_scenario.")] string executionId,
+        [Description("Capability key returned by start_task_scenario. Keep it private to this caller.")] string capabilityKey,
+        [Description("Last observed event sequence; defaults to 0.")] long afterSequence = 0) =>
+        registry.GetProgress(executionId, capabilityKey, Math.Max(0, afterSequence));
+
+    [McpServerTool(Name = "get_execution_result", Title = "Get execution result", ReadOnly = true)]
+    [Description("Reads the final caller-visible artifact of one capability-protected async scenario after it completes. It is intentionally separate from progress events.")]
+    public static ScenarioExecutionResultRead GetExecutionResult(
+        TaskScenarioExecutionRegistry registry,
+        [Description("Execution id returned by start_task_scenario.")] string executionId,
+        [Description("Capability key returned by start_task_scenario. Keep it private to this caller.")] string capabilityKey) =>
+        registry.GetResult(executionId, capabilityKey);
 
     [McpServerTool(Name = "register_task_scenario", Title = "Register a task scenario", ReadOnly = false, Idempotent = false)]
     [Description("Registers or updates one local declarative scenario after explicit approval. Only a title, description, and 2-5 code-owned stage names are accepted; custom prompts, tools, filesystem access, and external MCP calls are not supported.")]
@@ -155,7 +210,7 @@ public static class YukiMcpTools
     }
 
     [McpServerTool(Name = "propose_simple_app", Title = "Preview a simple static app", ReadOnly = true)]
-    [Description("Builds a deterministic no-write preview for a small standalone static web app. It never asks the model to generate code and never writes files.")]
+    [Description("Builds a fixed no-write preview for a small standalone static web app. It never writes files.")]
     public static SimpleAppProposal ProposeSimpleApp(
         YukiToolService service,
         [Description("Short description of the app, up to 2,000 characters.")] string task,
@@ -164,7 +219,7 @@ public static class YukiMcpTools
         service.ProposeSimpleApp(new SimpleAppProposalRequest(task, projectName, appType));
 
     [McpServerTool(Name = "design_simple_app", Title = "Design a simple static app in visible local-model phases", ReadOnly = true)]
-    [Description("Runs visible local planning phases, then returns a deterministic no-write static app preview. fishing-game uses sequential role subchats before fixed HTML/JS/SVG rendering. The model never generates executable files or writes to disk.")]
+    [Description("Runs visible local planning phases, then for checklist, notes, and landing generates a checked no-write preview of index.html, styles.css, and app.js. fishing-game uses sequential role subchats before fixed HTML/JS/SVG rendering. The model never writes to disk.")]
     public static Task<ModelAppDesign> DesignSimpleApp(
         YukiAppDesignToolService service,
         [Description("Short app goal, up to 2,000 characters.")] string task,

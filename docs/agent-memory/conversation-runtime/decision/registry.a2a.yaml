@@ -13,12 +13,12 @@ objects:
     updated: "2026-08-08"
   - id: conversation-runtime.decision.chat-sessions-context-budget
     title: Keep normal chats isolated and estimate only the next model input
-    status: approved
+    status: superseded
     summary: Normal chats are isolated and deletable; context use estimates only the next llama.cpp request.
     path: chat-sessions-context-budget.a2a.yaml
     tags: [chat, history, context, ui]
     recorded: "2026-08-08"
-    updated: "2026-08-08"
+    updated: "2026-08-13"
   - id: conversation-runtime.decision.durable-chat-and-safe-config
     title: Persist UI chat records and expose completeness and safe config context
     status: approved
@@ -43,3 +43,11 @@ objects:
     tags: [chat, ui, orchestration, disclosure]
     recorded: "2026-08-08"
     updated: "2026-08-08"
+  - id: conversation-runtime.decision.bounded-conversation-and-structured-coverage
+    title: Replay bounded same-chat context and prove enumerable coverage
+    status: approved
+    summary: Normal chat receives bounded complete same-chat data; enumerable analysis runs are coverage-gated and observable.
+    path: bounded-conversation-and-structured-coverage.a2a.yaml
+    tags: [chat, context, coverage, taskrun]
+    recorded: "2026-08-13"
+    updated: "2026-08-13"

@@ -67,15 +67,10 @@ body {
  text-decoration:none
 }
 .brand-mark {
- display:grid;
- place-items:center;
- width:28px;
- height:28px;
- border-radius:9px;
- background:var(--accent);
- color:#fff;
- font-family:ui-monospace,monospace;
- font-weight:800
+ display:block;
+ width:32px;
+ height:32px;
+ flex:0 0 32px
 }
 .runtime-state {
  display:flex;

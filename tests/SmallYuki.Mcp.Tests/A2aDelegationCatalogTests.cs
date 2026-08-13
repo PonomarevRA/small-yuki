@@ -15,9 +15,13 @@ public sealed class A2aDelegationCatalogTests
         var schema = Assert.Single(card.Capabilities, item => item.Id == "schema-microtask");
         Assert.Equal("delegate_a2a_microtask", schema.McpTool);
         Assert.Contains("classify_issue", schema.TaskKinds);
+        Assert.Contains("minimal_evidence_review", schema.TaskKinds);
         var scenario = Assert.Single(card.Capabilities, item => item.Id == "task-scenario");
         Assert.Equal("run_task_scenario", scenario.McpTool);
         Assert.Contains("review", scenario.TaskKinds);
+        var selection = Assert.Single(card.Capabilities, item => item.Id == "task-scenario-selection");
+        Assert.Equal("select_task_scenario", selection.McpTool);
+        Assert.Contains("automatic", selection.TaskKinds);
         Assert.DoesNotContain(card.Capabilities, item => item.McpTool.Contains("shell", StringComparison.OrdinalIgnoreCase));
     }
 }

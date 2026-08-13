@@ -19,22 +19,6 @@ objects:
     tags: [mcp, ui, security, config]
     recorded: "2026-08-08"
     updated: "2026-08-08"
-  - id: mcp-integration.decision.bcs-explicit-query
-    title: Route BCS searches through an explicit approved UI action
-    status: superseded
-    summary: Dedicated BCS search calls one allowlisted tool and shows its provenance.
-    path: bcs-explicit-query.a2a.yaml
-    tags: [mcp, bcs, ui, security, provenance]
-    recorded: "2026-08-08"
-    updated: "2026-08-08"
-  - id: mcp-integration.decision.bcs-chat-grounding
-    title: Ground explicit BCS chat requests in returned search evidence
-    status: approved
-    summary: An explicit BCS phrase invokes one allowed search, then a bounded source-grounded subchat answers from its result.
-    path: bcs-chat-grounding.a2a.yaml
-    tags: [mcp, bcs, chat, evidence, safety]
-    recorded: "2026-08-08"
-    updated: "2026-08-08"
   - id: mcp-integration.decision.standalone-workspace-argument
     title: Accept an explicit workspace argument for standalone MCP
     status: approved

@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.evidence-only-diff-review
+kind: outcome
+area: delegation
+status: completed
+title: Validate diff-review findings against supplied execution evidence
+summary: review_diff_checklist now returns cited, reproducible findings or zero-call insufficient_context without repository discovery.
+recorded: "2026-08-12"
+updated: "2026-08-12"
+tags: [delegation, review, evidence, mcp, testing]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ReviewDiffChecklist.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SchemaMicroSkillExecutor.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/ReviewDiffChecklistAcceptanceTests.cs
+  - kind: document
+    ref: docs/wiki/Tool-reference.md
+payload:
+  change: Added strict review modes, caller-supplied context gates, literal citation validation, invariant filtering, deduplication, and stdio MCP coverage.
+  measurement: Focused review and full regression suites passed after false-positive counterfact fixes.
+  result: Review findings require reproducible causal evidence; incomplete execution paths return insufficient_context without a model call.
+  next_action: Keep live-model review quality separate from these deterministic contract fixtures.

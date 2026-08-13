@@ -11,7 +11,7 @@ public sealed class SchemaMicroSkillExecutorTests
         { "extract_acceptance_criteria", "{\"criteria\":[{\"id\":\"AC-1\",\"text\":\"Save is available\",\"verification\":\"Click Save\"}]}" },
         { "make_test_matrix", "{\"tests\":[{\"id\":\"T-1\",\"scenario\":\"Save document\",\"given\":\"A draft\",\"when\":\"Save is clicked\",\"then\":\"The draft persists\",\"priority\":\"P0\"}]}" },
         { "normalize_changelog", "{\"entries\":[{\"type\":\"fixed\",\"text\":\"Corrected Save validation\"}]}" },
-        { "review_diff_checklist", "{\"items\":[{\"id\":\"R-1\",\"area\":\"validation\",\"check\":\"Input is bounded\",\"status\":\"pass\"}]}" }
+        { "review_diff_checklist", "{\"status\":\"completed\",\"findings\":[{\"severity\":\"minor\",\"file\":\"caller-owned evidence\",\"lineStart\":10,\"lineEnd\":12,\"title\":\"Bounded input is visible\",\"mechanism\":\"The supplied evidence is the bounded review input.\",\"reproduction\":[\"Supply the evidence\",\"Run review\",\"Inspect the cited fragment\"],\"evidence\":[\"Only this evidence is available.\"],\"confidence\":0.8}]}" }
     };
 
     [Theory]

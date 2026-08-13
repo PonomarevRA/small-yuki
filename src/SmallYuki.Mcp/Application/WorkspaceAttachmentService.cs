@@ -235,7 +235,13 @@ public sealed class WorkspaceAttachmentService(YukiOptions options, LocalFileRea
         {
             var supplied = FromBase64Url(signature);
             var expected = HMACSHA256.HashData(key, System.Text.Encoding.UTF8.GetBytes(id));
-            return CryptographicOperations.FixedTimeEquals(supplied, expected);
+            // Convert.FromBase64String accepts some non-canonical unused trailing bits. Reject those alternative
+            // textual representations too, otherwise two different opaque URLs can validate to the same MAC.
+            var canonical = ToBase64Url(supplied);
+            var suppliedText = System.Text.Encoding.ASCII.GetBytes(signature);
+            var canonicalText = System.Text.Encoding.ASCII.GetBytes(canonical);
+            return CryptographicOperations.FixedTimeEquals(supplied, expected) &
+                CryptographicOperations.FixedTimeEquals(suppliedText, canonicalText);
         }
         catch (FormatException)
         {

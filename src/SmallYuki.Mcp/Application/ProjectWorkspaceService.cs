@@ -11,6 +11,7 @@ public sealed class ProjectWorkspaceService(YukiOptions options)
     private const int MaximumProjects = 100;
     private const int MaximumMessagesPerProject = 200;
     private const int MaximumMessageLength = 8_000;
+    private const int MaximumRevisionSourceCharacters = 12_000;
     private readonly string _path = Path.Combine(options.DataPath, "projects.json");
     private readonly SemaphoreSlim _gate = new(1, 1);
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -125,6 +126,51 @@ public sealed class ProjectWorkspaceService(YukiOptions options)
         }
     }
 
+    /// <summary>
+    /// Persists one completed project-chat turn as a single metadata update. Callers must invoke this only after
+    /// validation, route selection, and model work have completed, so a failed turn leaves project chat untouched.
+    /// </summary>
+    public async Task<LocalProject> AppendExchangeAsync(
+        string projectId,
+        string userContent,
+        string assistantContent,
+        bool assistantWasTruncated,
+        CancellationToken cancellationToken,
+        string? assistantFinishReason = null,
+        CompletionMetadata? assistantCompletion = null,
+        ResponseTruncation? assistantTruncation = null)
+    {
+        var id = TextLimits.Require(projectId, nameof(projectId), 64);
+        var user = TextLimits.Require(userContent, nameof(userContent), MaximumMessageLength);
+        var assistant = TextLimits.Require(assistantContent, nameof(assistantContent), MaximumMessageLength);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var projects = (await ReadUnsafeAsync(cancellationToken)).ToList();
+            var index = projects.FindIndex(project => project.Id == id);
+            if (index < 0)
+            {
+                throw new KeyNotFoundException("The requested local project was not found.");
+            }
+
+            var current = projects[index];
+            var now = DateTimeOffset.UtcNow;
+            var messages = current.Messages
+                .Append(new ProjectChatMessage("user", user, now))
+                .Append(new ProjectChatMessage("assistant", assistant, now, assistantWasTruncated, assistantFinishReason, assistantCompletion, assistantTruncation))
+                .TakeLast(MaximumMessagesPerProject)
+                .ToArray();
+            var updated = current with { Messages = messages, UpdatedAt = now };
+            projects[index] = updated;
+            await WriteUnsafeAsync(projects, cancellationToken);
+            return updated;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Resolves one safe static preview file belonging to a registered project.</summary>
     public async Task<ProjectPreviewFile?> ResolvePreviewAsync(string projectId, string? requestedPath, CancellationToken cancellationToken)
     {
@@ -160,6 +206,37 @@ public sealed class ProjectWorkspaceService(YukiOptions options)
         }
 
         return new ProjectPreviewFile(candidate, contentType);
+    }
+
+    /// <summary>Reads only the three registered static-app source files for an explicit revision preview.</summary>
+    public async Task<IReadOnlyList<GeneratedStaticAppFile>> ReadRevisionSourceAsync(LocalProject project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var root = Path.GetFullPath(Path.Combine(options.WorkspaceRoot, project.RelativeRoot));
+        var workspacePrefix = Path.GetFullPath(options.WorkspaceRoot) + Path.DirectorySeparatorChar;
+        if (!root.StartsWith(workspacePrefix, StringComparison.Ordinal) || new DirectoryInfo(root).LinkTarget is not null)
+        {
+            throw new InvalidOperationException("The registered project folder is outside the workspace or is a symbolic link.");
+        }
+
+        var files = new List<GeneratedStaticAppFile>(3);
+        foreach (var name in new[] { "index.html", "styles.css", "app.js" })
+        {
+            var path = Path.Combine(root, name);
+            if (!File.Exists(path) || new FileInfo(path).LinkTarget is not null)
+            {
+                throw new InvalidOperationException($"Project source file {name} is missing or is a symbolic link.");
+            }
+
+            files.Add(new GeneratedStaticAppFile(name, await File.ReadAllTextAsync(path, cancellationToken)));
+        }
+
+        if (files.Sum(file => file.Content.Length) > MaximumRevisionSourceCharacters)
+        {
+            throw new InvalidOperationException("The project source is too large for a bounded local-model revision. Split the project or start a smaller revision.");
+        }
+
+        return files;
     }
 
     private async Task<IReadOnlyList<LocalProject>> ReadUnsafeAsync(CancellationToken cancellationToken)

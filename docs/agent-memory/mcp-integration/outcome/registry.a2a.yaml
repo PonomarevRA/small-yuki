@@ -1,0 +1,13 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: mcp-integration
+kind: outcome
+objects:
+  - id: mcp-integration.outcome.typescript-extension-marketplace
+    title: Ship local TypeScript extension catalog and move BCS out of core
+    status: completed
+    summary: Scenarios now ship as a validated extension; BCS is a separate project and core MCP remains allowlisted.
+    path: typescript-extension-marketplace.a2a.yaml
+    tags: [extensions, typescript, mcp, bcs]
+    recorded: "2026-08-13"
+    updated: "2026-08-13"

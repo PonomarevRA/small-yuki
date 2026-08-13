@@ -35,7 +35,7 @@
  align-items:stretch;
  flex-direction:column
  }
-.card-grid,.permission-grid,.mcp-server-editor,.app-builder-layout,.project-layout,.bcs-query-result dl,.safe-config-list {
+ .card-grid,.permission-grid,.mcp-server-editor,.app-builder-layout,.project-layout,.safe-config-list,.extension-list {
  grid-template-columns:1fr
  }
 .chat-panel {
@@ -101,7 +101,7 @@
  }
 }
 @media(max-width:760px) {
- .message-attachments,.response-truncation {
+ .message-attachments,.response-truncation,.response-completion {
  max-width:96%
  }
 .message-attachment-header {

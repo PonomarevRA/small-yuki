@@ -1,5 +1,5 @@
 /**
- * Simple application builder and BCS query result presentation.
+ * Simple application builder presentation.
  * Source: former monolithic assets/ui-kit.css.
  */
 
@@ -142,6 +142,32 @@
  color:var(--muted);
  line-height:1.4
 }
+.proposal-file-list details {
+ grid-column:2;
+ min-width:0
+}
+.proposal-file-list summary {
+ cursor:pointer;
+ color:var(--accent);
+ font-weight:700
+}
+.proposal-file-list summary:focus-visible {
+ outline:3px solid var(--accent);
+ outline-offset:3px;
+ border-radius:4px
+}
+.proposal-file-list pre {
+ max-height:24rem;
+ overflow:auto;
+ margin:10px 0 0;
+ padding:10px;
+ border:1px solid var(--line);
+ border-radius:7px;
+ background:var(--surface);
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ font:0.78rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace
+}
 .apply-confirmation {
  border-top:1px solid var(--line);
  padding-top:16px
@@ -153,71 +179,4 @@
  border-left-color:var(--success);
  background:#def8eb;
  color:#075d43
-}
-.bcs-query {
- margin-top:18px;
- padding:22px;
- background:var(--surface);
- border:1px solid var(--line);
- border-radius:12px;
- box-shadow:var(--shadow)
-}
-.bcs-query>p {
- max-width:780px;
- line-height:1.55;
- color:var(--muted)
-}
-.bcs-query-form {
- max-width:780px
-}
-.bcs-query-form .builder-field textarea {
- min-height:82px
-}
-.bcs-query-result {
- margin-top:18px;
- padding:16px;
- border:1px solid #cfcaff;
- border-radius:10px;
- background:#f8f7ff
-}
-.bcs-query-result.bcs-query-result-error {
- border-color:#efb8c3;
- background:#fff4f6
-}
-.bcs-query-result h3 {
- margin:0 0 .8rem;
- font-size:1rem
-}
-.bcs-query-result dl {
- display:grid;
- grid-template-columns:repeat(3,minmax(0,1fr));
- gap:10px;
- margin:0
-}
-.bcs-query-result dl div {
- padding:10px;
- border:1px solid #ddd9ff;
- border-radius:8px;
- background:#fff
-}
-.bcs-query-result-error dl div {
- border-color:#f3c6cf
-}
-.bcs-query-result dt {
- font-size:.75rem;
- font-weight:760;
- color:var(--muted);
- text-transform:uppercase;
- letter-spacing:.05em
-}
-.bcs-query-result dd {
- margin:.35rem 0 0;
- font:650 .84rem ui-monospace,SFMono-Regular,Menlo,monospace;
- overflow-wrap:anywhere
-}
-.bcs-query-result pre {
- margin:14px 0 0;
- max-height:360px;
- white-space:pre-wrap;
- overflow-wrap:anywhere
 }

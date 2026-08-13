@@ -1,7 +1,10 @@
 namespace SmallYuki.Mcp;
 
-/// <summary>Request for a deterministic, no-write static application proposal.</summary>
+/// <summary>Request for a no-write static application proposal.</summary>
 public sealed record SimpleAppProposalRequest(string? Task, string? ProjectName, string? AppType);
+
+/// <summary>A model-generated static file which is still subject to the bounded app proposal checks.</summary>
+public sealed record GeneratedStaticAppFile(string Path, string Content);
 
 /// <summary>Safe preview of one generated file. Source content remains internal until an approved apply.</summary>
 public sealed record SimpleAppPlannedFile(string Path, string Purpose, string Operation, int Bytes, string ContentSha256, string TargetState, string? BeforeSha256, string Preview);

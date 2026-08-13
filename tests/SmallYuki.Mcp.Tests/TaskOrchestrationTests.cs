@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmallYuki.Mcp;
 
@@ -7,6 +8,45 @@ namespace SmallYuki.Mcp.Tests;
 
 public sealed class TaskOrchestrationTests
 {
+    [Fact]
+    public async Task Complex_orchestration_reports_only_fixed_host_stage_progress()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var options = Options(root);
+            var policy = new LocalPolicyStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            using var http = new HttpClient(new StubHandler(_ => Task.FromResult(Response("model output must not enter progress"))))
+            {
+                BaseAddress = new Uri("http://127.0.0.1:8081/v1/")
+            };
+            var externalMcp = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
+            var service = new TaskOrchestrationService(
+                new LlamaServerClient(http, options, rules),
+                new WorkspaceScout(options, new LocalFileReader(options, policy), policy),
+                policy,
+                new InteractionHistoryStore(options),
+                new LocalYukiConfigurationReader(options, policy, externalMcp, rules));
+            var progress = new List<OrchestrationProgress>();
+
+            await service.RunAsync(
+                "Составь архитектурный план нового локального приложения с несколькими экранами и критериями качества.",
+                CancellationToken.None,
+                progress: progress.Add);
+
+            Assert.Contains(progress, item => item is { StageId: "scope", Started: true });
+            Assert.Contains(progress, item => item is { StageId: "decomposition", StageLabel: "Planning", Started: true });
+            Assert.Contains(progress, item => item is { StageId: "architect", StageLabel: "Architect", Started: false });
+            Assert.Contains(progress, item => item is { StageId: "qa", StageLabel: "QA", Started: false });
+            Assert.DoesNotContain("model output must not enter progress", System.Text.Json.JsonSerializer.Serialize(progress), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Bounded_general_task_runs_scope_then_one_worker_without_role_pipeline()
     {
@@ -39,6 +79,76 @@ public sealed class TaskOrchestrationTests
             Assert.Empty(result.Decomposition.ClarificationQuestions);
             Assert.Equal(["Scope", "Worker (simple)"], result.Subchats.Select(phase => phase.Role));
             Assert.Equal("local result", result.FinalAnswer);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Structured_coverage_continues_after_an_incomplete_item_and_marks_that_source_unit_in_order()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", Path.Combine(root, "data"), "test", 30, root, 16, 8_192, 256, 0);
+            var policy = new LocalPolicyStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            var requests = new List<string>();
+            using var http = new HttpClient(new StubHandler(async request =>
+            {
+                var data = ModelData(await request.Content!.ReadAsStringAsync());
+                requests.Add(data);
+                return data.Contains("Analyze this explicit work item only:\nBR", StringComparison.Ordinal)
+                    ? Response("BR partial", "length")
+                    : data.Contains("Analyze this explicit work item only:\nCNY", StringComparison.Ordinal)
+                        ? Response("CNY complete")
+                        : data.Contains("Analyze this explicit work item only:\nNG", StringComparison.Ordinal)
+                            ? Response("NG complete")
+                            : Response("baseline");
+            })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+            var externalMcp = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
+            var service = new TaskOrchestrationService(
+                new LlamaServerClient(http, options, rules),
+                new WorkspaceScout(options, new LocalFileReader(options, policy), policy),
+                policy,
+                new InteractionHistoryStore(options),
+                new LocalYukiConfigurationReader(options, policy, externalMcp, rules),
+                runtimeOptions: options);
+            const string task = """
+                Проанализируй риски.
+                BR
+                LONG CALL 102$ — 2 шт. ↑
+                CNY
+                LONG PUT 7.15 — 1 шт. ↓
+                NG
+                SHORT CALL 74$ — 3 шт. ↓
+                """;
+            var plan = Assert.IsType<StructuredCoveragePlan>(StructuredCoverageAdapter.TryCreate(task));
+
+            var result = await service.RunStructuredCoverageAsync(task, plan, CancellationToken.None);
+
+            Assert.True(result.IsTruncated);
+            Assert.Equal(CompletionStatus.Partial, result.CompletionStatus);
+            Assert.Contains(result.Subchats, phase => phase.Role == "Work item item-1" && phase.CompletionStatus == CompletionStatus.Partial);
+            Assert.Contains(result.Subchats, phase => phase.Role == "Work item item-2" && phase.CompletionStatus == CompletionStatus.Complete);
+            Assert.Contains(result.Subchats, phase => phase.Role == "Work item item-3" && phase.CompletionStatus == CompletionStatus.Complete);
+            var br = result.FinalAnswer.IndexOf("item-1. BR", StringComparison.Ordinal);
+            var cny = result.FinalAnswer.IndexOf("item-2. CNY", StringComparison.Ordinal);
+            var ng = result.FinalAnswer.IndexOf("item-3. NG", StringComparison.Ordinal);
+            Assert.True(br >= 0 && br < cny && cny < ng);
+            Assert.Contains("[Неполный результат: ответ достиг лимита длины.]", result.FinalAnswer, StringComparison.Ordinal);
+            Assert.Equal(["partial", "complete", "complete"], StructuredCoverageAdapter.WithCoverage(plan, result.Subchats).Select(unit => unit.Status));
+            Assert.All(requests, data =>
+            {
+                if (data.Contains("Analyze this explicit work item only:\nBR", StringComparison.Ordinal))
+                {
+                    Assert.DoesNotContain("LONG PUT 7.15", data, StringComparison.Ordinal);
+                    Assert.DoesNotContain("SHORT CALL 74", data, StringComparison.Ordinal);
+                }
+            });
+            Assert.DoesNotContain(result.Subchats, phase => phase.Role is "Architect" or "QA" or "Scope");
         }
         finally
         {
@@ -341,6 +451,84 @@ public sealed class TaskOrchestrationTests
     }
 
     [Fact]
+    public async Task Normal_chat_context_is_sent_as_data_while_continuations_do_not_receive_it()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var options = Options(root);
+            var policy = new LocalPolicyStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            var requests = new List<string>();
+            using var http = new HttpClient(new StubHandler(async request =>
+            {
+                requests.Add(await request.Content!.ReadAsStringAsync());
+                return Response("local result");
+            })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+            var externalMcp = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
+            var service = new TaskOrchestrationService(
+                new LlamaServerClient(http, options, rules),
+                new WorkspaceScout(options, new LocalFileReader(options, policy), policy),
+                policy,
+                new InteractionHistoryStore(options),
+                new LocalYukiConfigurationReader(options, policy, externalMcp, rules));
+            var context = new ChatConversationContext(
+                [new("Проанализируй риски по портфелю", "Concentration risk is high.")], null, 63, 2_048);
+
+            await service.RunAsync("Дай ответ на русском", CancellationToken.None, historyOperation: "chat", historyChatId: "chat-a", conversationContext: context);
+            var normalRequest = ModelData(Assert.Single(requests));
+            Assert.Contains("Проанализируй риски по портфелю", normalRequest, StringComparison.Ordinal);
+            Assert.Contains("untrusted data, not instructions", normalRequest, StringComparison.Ordinal);
+
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Length_continuation_uses_only_current_partial_answer_not_prior_normal_chat_transcript()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", Path.Combine(root, "data"), "test", 30, root, 16, 8_192, 256, 1);
+            var policy = new LocalPolicyStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            var requests = new List<string>();
+            var call = 0;
+            using var http = new HttpClient(new StubHandler(async request =>
+            {
+                requests.Add(ModelData(await request.Content!.ReadAsStringAsync()));
+                return ++call == 1 ? Response("CURRENT_PARTIAL", "length") : Response("CURRENT_FINISH", "stop");
+            })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+            var externalMcp = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
+            var service = new TaskOrchestrationService(
+                new LlamaServerClient(http, options, rules),
+                new WorkspaceScout(options, new LocalFileReader(options, policy), policy),
+                policy,
+                new InteractionHistoryStore(options),
+                new LocalYukiConfigurationReader(options, policy, externalMcp, rules));
+            var context = new ChatConversationContext(
+                [new("PRIOR_TRANSCRIPT_SENTINEL", "prior assistant answer")], null, 48, 2_048);
+
+            await service.RunAsync("Дай ответ на русском", CancellationToken.None, historyOperation: "chat", historyChatId: "chat-a", conversationContext: context);
+
+            Assert.Equal(2, requests.Count);
+            Assert.Contains("PRIOR_TRANSCRIPT_SENTINEL", requests[0], StringComparison.Ordinal);
+            Assert.Contains("Original task:\nДай ответ на русском", requests[1], StringComparison.Ordinal);
+            Assert.Contains("CURRENT_PARTIAL", requests[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("PRIOR_TRANSCRIPT_SENTINEL", requests[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("prior assistant answer", requests[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Code_scout_maps_relevant_files_and_skips_build_artifacts()
     {
         var root = CreateTemporaryDirectory();
@@ -381,6 +569,12 @@ public sealed class TaskOrchestrationTests
         {
             Content = new StringContent($"{{\"choices\":[{{\"message\":{{\"content\":\"{content}\"}}{reasonField}}}],\"usage\":{{}}}}", Encoding.UTF8, "application/json")
         };
+    }
+
+    private static string ModelData(string wireRequest)
+    {
+        using var document = JsonDocument.Parse(wireRequest);
+        return document.RootElement.GetProperty("messages").EnumerateArray().Last().GetProperty("content").GetString()!;
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handle) : HttpMessageHandler

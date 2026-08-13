@@ -5,3 +5,6 @@ kinds:
   - kind: decision
     summary: Security decisions for MCP integration.
     path: decision/registry.a2a.yaml
+  - kind: outcome
+    summary: Delivered MCP integration changes and verified local boundaries.
+    path: outcome/registry.a2a.yaml

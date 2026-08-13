@@ -27,3 +27,27 @@ objects:
     tags: [delegation, quality, russian, testing]
     recorded: "2026-08-09"
     updated: "2026-08-09"
+  - id: delegation.outcome.scenario-autonomy-validation
+    title: Validate deterministic scenario routing and bounded iteration
+    status: completed
+    summary: Fixture-based QA confirms deterministic selection, one corrective review within profile headroom, and stop-on-truncation/timeout/error.
+    path: scenario-autonomy-validation.a2a.yaml
+    tags: [delegation, scenarios, autonomy, testing]
+    recorded: "2026-08-10"
+    updated: "2026-08-10"
+  - id: delegation.outcome.bounded-scenario-continuation
+    title: Complete length-limited scenario stages in bounded parts
+    status: completed
+    summary: Scenario stages now join up to four local length continuations without new authority and mark exhausted output truthfully.
+    path: bounded-scenario-continuation.a2a.yaml
+    tags: [delegation, scenarios, continuation, limits, testing]
+    recorded: "2026-08-11"
+    updated: "2026-08-11"
+  - id: delegation.outcome.evidence-only-diff-review
+    title: Validate diff-review findings against supplied execution evidence
+    status: completed
+    summary: review_diff_checklist now returns cited, reproducible findings or zero-call insufficient_context without repository discovery.
+    path: evidence-only-diff-review.a2a.yaml
+    tags: [delegation, review, evidence, mcp, testing]
+    recorded: "2026-08-12"
+    updated: "2026-08-12"

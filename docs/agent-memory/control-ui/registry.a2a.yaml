@@ -5,3 +5,6 @@ kinds:
   - kind: decision
     summary: Stable ownership and public contracts for the local Control UI.
     path: decision/registry.a2a.yaml
+  - kind: outcome
+    summary: Completed Control UI integrations with reusable delivery details.
+    path: outcome/registry.a2a.yaml

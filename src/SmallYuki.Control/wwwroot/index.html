@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111827">
+  <meta name="application-name" content="Small Yuki">
   <title>small-yuki · локальный ассистент</title>
+  <link rel="icon" href="/assets/brand/small-yuki-logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/small-yuki-touch-icon.png">
   <link rel="stylesheet" href="/assets/ui-kit.css">
 </head>
 <body>
@@ -12,7 +15,7 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="?view=chat" data-route="chat" aria-label="small-yuki, чат">
-        <span class="brand-mark" aria-hidden="true">y</span><span>small-yuki</span>
+        <img class="brand-mark" src="/assets/brand/small-yuki-logo.svg" width="32" height="32" alt=""><span>small-yuki</span>
       </a>
       <div class="runtime-state" id="runtime-state" aria-live="polite"><span class="status-dot"></span>Проверяю runtime…</div>
     </header>
@@ -24,6 +27,7 @@
         <a href="?view=projects" data-route="projects"><span aria-hidden="true">▣</span> Проекты</a>
         <a href="?view=history" data-route="history"><span aria-hidden="true">◷</span> История</a>
         <a href="?view=connect" data-route="connect"><span aria-hidden="true">↗</span> Подключение</a>
+        <a href="?view=extensions" data-route="extensions"><span aria-hidden="true">▧</span> Расширения</a>
         <a href="?view=settings" data-route="settings"><span aria-hidden="true">⚙</span> Настройки</a>
         <a href="?view=about" data-route="about"><span aria-hidden="true">i</span> О проекте</a>
       </nav>
@@ -47,13 +51,15 @@
         </div>
         <div class="chat-stage">
           <div class="chat-column">
-            <div class="chat-panel" aria-live="polite" aria-label="Сообщения чата">
+            <div id="chat-scroll-region" class="chat-panel" tabindex="0" aria-live="polite" aria-label="Сообщения чата">
               <div id="chat-empty" class="empty-state"><strong>Начните диалог</strong><span>Задайте короткий вопрос, попросите объяснить текст или сделать черновик.</span></div>
               <ol id="chat-messages" class="message-list"></ol>
             </div>
+            <button id="chat-scroll-to-latest" class="chat-scroll-to-latest" type="button" aria-controls="chat-messages" hidden>К последнему сообщению</button>
             <form id="chat-form" class="composer">
               <label class="sr-only" for="chat-input">Сообщение для модели</label>
               <textarea id="chat-input" rows="3" maxlength="24000" placeholder="Напишите сообщение…" required></textarea>
+              <small class="form-hint">Сценарии: <code>/review</code>, <code>/summarize</code>, <code>/analyze</code>, <code>/plan</code>, <code>/acceptance</code>, <code>/decision</code>. Без команды Yuki запускает только однозначно подходящий встроенный сценарий.</small>
               <div class="composer-footer">
                 <span id="chat-help">⌘↵ или Ctrl+Enter — отправить</span>
                 <details class="chat-context-budget" id="chat-context-budget" hidden aria-labelledby="chat-context-budget-title">
@@ -95,8 +101,8 @@
             <fieldset>
               <legend>Задача</legend>
               <label class="builder-field" for="simple-app-name"><span>Имя проекта</span><input id="simple-app-name" name="projectName" maxlength="48" pattern="[a-z][a-z0-9-]{0,47}" placeholder="weather-card" required><small>Строчные латинские буквы, цифры и дефис. Папка будет создана внутри разрешённого рабочего каталога.</small></label>
-              <label class="builder-field" for="simple-app-template"><span>Шаблон</span><select id="simple-app-template" name="appType" required><option value="checklist">Чек-лист</option><option value="notes">Заметки</option><option value="landing">Стартовая страница</option><option value="fishing-game">Игра «Рыбалка»</option></select><small>Все варианты создают автономную HTML/CSS/JS-страницу без загрузки пакетов или запуска команд.</small></label>
-              <label class="builder-field" for="simple-app-task"><span>Что должно делать приложение</span><textarea id="simple-app-task" name="task" rows="7" maxlength="4000" required placeholder="Например: локальная страница со списком покупок, добавлением и отметкой выполненных задач."></textarea><small>Опишите одну небольшую задачу. Для игры Yuki последовательно выполнит видимые сабчаты по ролям, а затем подготовит фиксированный рабочий шаблон.</small></label>
+              <label class="builder-field" for="simple-app-template"><span>Тип приложения</span><select id="simple-app-template" name="appType" required><option value="checklist">Чек-лист</option><option value="notes">Заметки</option><option value="landing">Стартовая страница</option><option value="fishing-game">Игра «Рыбалка»</option></select><small>Для первых трёх вариантов Yuki генерирует index.html, styles.css и app.js под запрос. Игра создаётся из проверенного шаблона, а затем может дорабатываться через чат проекта.</small></label>
+              <label class="builder-field" for="simple-app-task"><span>Что должно делать приложение</span><textarea id="simple-app-task" name="task" rows="7" maxlength="4000" required placeholder="Например: локальная страница со списком покупок, добавлением и отметкой выполненных задач."></textarea><small>Опишите одну небольшую задачу и нужные действия. Код создаётся только после предпросмотра списка файлов и вашего одноразового подтверждения.</small></label>
             </fieldset>
             <p class="policy-warning" id="simple-app-policy-warning" role="status">Проверяю политику записи…</p>
             <div class="form-actions"><button class="button" id="propose-simple-app" type="submit">Подготовить план</button><span id="simple-app-feedback" aria-live="polite"></span></div>
@@ -118,18 +124,29 @@
       </section>
 
       <section class="view" data-view="projects" hidden>
-        <div class="view-heading"><div><p class="eyebrow">Постоянные проекты</p><h1>Приложения и их чат</h1><p>После применения план становится локальным проектом. Откройте страницу явно или обсудите следующую безопасную ревизию: чат не пишет файлы сам.</p></div><button class="button button-secondary" id="refresh-projects" type="button">Обновить</button></div>
+        <div class="view-heading"><div><p class="eyebrow">Постоянные проекты</p><h1>Приложения и их чат</h1><p>Через чат можно обсудить идею или подготовить обновление трёх файлов. Запись всегда требует отдельного одноразового подтверждения.</p></div><button class="button button-secondary" id="refresh-projects" type="button">Обновить</button></div>
         <div class="project-layout">
           <ol id="project-list" class="project-list" aria-live="polite"></ol>
           <section id="project-detail" class="project-detail" hidden aria-labelledby="project-title">
             <div class="project-detail-heading"><div><p class="eyebrow">Локальный проект</p><h2 id="project-title">Проект</h2><p id="project-summary" class="muted"></p></div><a id="project-preview-link" class="button button-secondary" href="#" target="_blank" rel="noopener">Открыть страницу</a></div>
             <p id="project-path" class="muted"></p>
             <ol id="project-chat-messages" class="message-list project-chat-messages" aria-live="polite"></ol>
+            <button id="project-chat-scroll-to-latest" class="chat-scroll-to-latest" type="button" aria-controls="project-chat-messages" hidden>К последнему сообщению</button>
             <form id="project-chat-form" class="composer" novalidate>
               <label class="sr-only" for="project-chat-input">Сообщение по проекту</label>
-              <textarea id="project-chat-input" rows="3" maxlength="4000" placeholder="Например: предложи следующую простую доработку интерфейса без сервера и пакетов." required></textarea>
-              <div class="composer-footer"><span>Ответ — план следующей ревизии; запись не выполняется автоматически.</span><button class="button" id="send-project-message" type="submit">Обсудить доработку</button></div>
+              <textarea id="project-chat-input" rows="3" maxlength="4000" placeholder="Например: добавь счётчик улова и кнопку начать заново." required></textarea>
+              <small class="form-hint">Для сценария используйте <code>/review</code>, <code>/plan</code> и другие встроенные команды; подготовка файлов имеет приоритет.</small>
+              <div class="composer-footer"><label class="toggle"><input id="project-chat-prepare-update" type="checkbox"><span><strong>Подготовить обновление файлов</strong><small>Yuki получит только index.html, styles.css и app.js этого проекта.</small></span></label><button class="button" id="send-project-message" type="submit">Отправить</button></div>
             </form>
+            <section class="simple-app-proposal" id="project-revision-proposal" hidden aria-labelledby="project-revision-title">
+              <div class="mcp-configuration-heading"><div><p class="eyebrow">Предпросмотр доработки</p><h3 id="project-revision-title">Изменения проекта</h3></div><span class="status-badge status-badge-neutral" id="project-revision-status">Черновик</span></div>
+              <p id="project-revision-summary" class="proposal-summary"></p>
+              <ol id="project-revision-files" class="proposal-file-list" aria-live="polite"></ol>
+              <form id="project-revision-apply-form" class="apply-confirmation">
+                <label class="toggle toggle-sensitive"><input id="project-revision-approved" type="checkbox"><span><strong>Я просмотрел(а) изменения и разрешаю обновить только эти три файла</strong><small>Разрешение одноразовое и действует только в рабочем каталоге.</small></span></label>
+                <div class="form-actions"><button class="button" id="apply-project-revision" type="submit" disabled>Применить обновление</button><span id="project-revision-feedback" aria-live="polite"></span></div>
+              </form>
+            </section>
           </section>
         </div>
       </section>
@@ -166,30 +183,30 @@
         <section class="mcp-configuration" aria-labelledby="mcp-configuration-title">
           <div class="mcp-configuration-heading">
             <div><p class="eyebrow">Локальный allowlist</p><h2 id="mcp-configuration-title">Настроить исходящий MCP</h2></div>
-            <div class="inline-actions"><button class="button button-secondary" id="run-bcs-diagnostics" type="button">Проверить BCS</button><button class="button button-secondary" id="refresh-mcp-configuration" type="button">Обновить</button><button class="button button-secondary" id="add-mcp-server" type="button">Добавить сервер</button></div>
+            <div class="inline-actions"><button class="button button-secondary" id="refresh-mcp-configuration" type="button">Обновить</button><button class="button button-secondary" id="add-mcp-server" type="button">Добавить сервер</button></div>
           </div>
           <p>Добавьте только знакомый локальный MCP-процесс. Команда запускается напрямую через stdio, без shell и без discovery. Укажите точные имена tools: wildcard, URL и «разрешить всё» не поддерживаются.</p>
-          <div class="mcp-preset" role="note">
-            <div><strong>BCS Gateway</strong><span>Создаёт черновик с <code>bcs-mcp-gateway</code>, аргументом <code>gateway</code> и минимальным runtime-профилем <code>HOME</code>/<code>USER</code>/<code>PATH</code>. Абсолютный путь к command и точные разрешённые tools остаются обязательными.</span></div>
-            <button class="button button-secondary" id="add-bcs-preset" type="button">Добавить BCS Gateway</button>
-          </div>
-          <p class="policy-warning">BCS Gateway или другой дочерний процесс может запускать Docker и обращаться к корпоративным сервисам, keychain либо <code>.env</code>. Добавляйте только binary/script, которому доверяете; Small Yuki не делает его безопасным.</p>
           <form id="mcp-configuration-form" class="mcp-configuration-form" novalidate>
             <div id="mcp-configuration-list" class="mcp-configuration-list" aria-live="polite"></div>
             <div class="form-actions"><button class="button" type="submit">Сохранить MCP-конфигурацию</button><span id="mcp-configuration-feedback" aria-live="polite"></span></div>
           </form>
           <p class="muted">Сохранение конфигурации не включает MCP-клиент. Для фактического вызова включите отдельный переключатель «Исходящий MCP-клиент» в настройках. Модель не инициирует вызовы сама.</p>
-          <p class="muted" id="bcs-diagnostics-help">Диагностика BCS запускается только этой явной кнопкой. Если backend её не предоставляет, UI покажет ошибку; автоматическая проверка не выполняется.</p>
         </section>
+      </section>
 
-        <section class="bcs-query" aria-labelledby="bcs-query-title">
-          <div class="mcp-configuration-heading"><div><p class="eyebrow">Явный MCP-вызов</p><h2 id="bcs-query-title">Запрос в BCS</h2></div><span class="status-badge status-badge-neutral">Только по явному запросу</span></div>
-          <p>Это отдельная операция для доверенного BCS Gateway. В чате также можно написать «Проверь через bcs-mcp: запрос»: тогда Yuki выполнит только этот allowlisted поиск и ответит по возвращённым данным. Обычное сообщение чата внешний MCP не запускает.</p>
-          <form id="bcs-query-form" class="bcs-query-form" novalidate>
-            <label class="builder-field" for="bcs-query-input"><span>Запрос</span><textarea id="bcs-query-input" rows="3" maxlength="2000" placeholder="Например: Найди страницу Confluence о правилах релиза" required></textarea></label>
-            <div class="form-actions"><button class="button" id="run-bcs-query" type="submit">Выполнить BCS-запрос</button><span id="bcs-query-feedback" aria-live="polite"></span></div>
-          </form>
-          <section id="bcs-query-result" class="bcs-query-result" hidden aria-live="polite"><h3>Результат MCP-вызова</h3><dl><div><dt>Сервер</dt><dd id="bcs-result-server">—</dd></div><div><dt>Инструмент</dt><dd id="bcs-result-tool">—</dd></div><div><dt>Источник</dt><dd id="bcs-result-provenance">—</dd></div></dl><p id="bcs-result-truncation" class="response-truncation" hidden role="status"></p><pre id="bcs-result-output"></pre></section>
+      <section class="view" data-view="extensions" hidden>
+        <div class="view-heading">
+          <div><p class="eyebrow">Локальный marketplace</p><h1>Расширения</h1><p>Здесь показаны только пакеты TypeScript, которые уже находятся в локальном каталоге и прошли проверку Yuki. Экран не скачивает пакеты, не показывает их содержимое и не даёт расширениям доступ к сети, файлам или shell.</p></div>
+          <button class="button button-secondary" id="refresh-extensions" type="button">Обновить</button>
+        </div>
+        <section class="extension-marketplace" aria-labelledby="extension-marketplace-title">
+          <div class="mcp-configuration-heading">
+            <div><p class="eyebrow">Проверенные пакеты</p><h2 id="extension-marketplace-title">Установленные расширения</h2></div>
+            <span id="extensions-summary" class="status-badge status-badge-neutral">Проверяю…</span>
+          </div>
+          <p id="extensions-feedback" class="muted" role="status" aria-live="polite">Проверяю локальный каталог расширений…</p>
+          <ul id="extensions-list" class="extension-list" aria-live="polite"></ul>
+          <p class="muted">Включение меняет только локальное состояние пакета. Установка и обновление выполняются отдельно: Yuki не загружает код из сети и не выполняет TypeScript напрямую.</p>
         </section>
       </section>
 

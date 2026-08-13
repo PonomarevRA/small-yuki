@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SmallYuki.Mcp;
 
@@ -8,10 +9,26 @@ public sealed record DelegationTaskCard(
     string? Goal,
     string? Input,
     string? Expected,
-    string? DecisionOwner = null);
+    string? DecisionOwner = null,
+    ReviewDiffOptions? Review = null);
+
+/// <summary>Optional, closed controls for the review_diff_checklist micro-skill only.</summary>
+public sealed record ReviewDiffOptions(
+    IReadOnlyList<string>? Modes = null,
+    IReadOnlyList<string>? Invariants = null,
+    EvidenceGraphOptions? EvidenceGraph = null);
+
+/// <summary>
+/// Opt-in controls for the closed <c>minimal_evidence_review</c> protocol. They carry no source text and cannot
+/// grant workspace, history, shell, network, or MCP access.
+/// </summary>
+public sealed record EvidenceGraphOptions(
+    IReadOnlyList<string>? RiskGates = null,
+    bool AllowContinuation = false,
+    string? Continuation = null);
 
 /// <summary>Caller-provided context only; the packer never discovers or reads a workspace file by itself.</summary>
-public sealed record DelegationSnippet(string? Source, int? StartLine, int? EndLine, string? Content);
+public sealed record DelegationSnippet(string? Source, int? StartLine, int? EndLine, string? Content, string? ContextRole = null);
 
 /// <summary>Stable reference retained after deduplication and bounded truncation of explicit context.</summary>
 public sealed record DelegationEvidenceRef(string Source, int? StartLine, int? EndLine, int Characters, string Sha256);
@@ -57,7 +74,20 @@ public sealed record SchemaMicroSkillResult(
     IReadOnlyList<DelegationEvidenceRef> Evidence,
     string Provenance,
     DelegationEscalationCode? EscalationCode = null,
-    string? EscalationReason = null)
+    string? EscalationReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewSchemaDiagnostic? SchemaDiagnostic = null)
 {
     public bool IsCompleted => EscalationCode is null;
 }
+
+/// <summary>
+/// Safe diagnostic for a rejected <c>review_diff_checklist</c> response. It deliberately contains no model text,
+/// prompt, source code, or filesystem detail. <see cref="FieldPath"/> uses RFC 6901; <c>$</c> denotes a lexical
+/// or root-level violation.
+/// </summary>
+public sealed record ReviewSchemaDiagnostic(
+    string Status,
+    string FormatId,
+    string Category,
+    string FieldPath,
+    string ResponseSha256);

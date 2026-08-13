@@ -16,7 +16,7 @@ public sealed class McpClientSafetyTests
             var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, root, 16);
             var manager = new ApprovedMcpClientManager(options, new LocalPolicyStore(options), NullLogger<ApprovedMcpClientManager>.Instance);
             var valid = new McpClientConfiguration([
-                new ApprovedMcpServer("trusted-bcs", "/bin/echo", ["mcp"], root, ["search_documents"])
+                new ApprovedMcpServer("trusted-local", "/bin/echo", ["mcp"], root, ["search_documents"])
             ]);
 
             await manager.SaveConfigurationAsync(valid, CancellationToken.None);
@@ -24,7 +24,7 @@ public sealed class McpClientSafetyTests
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => manager.SaveConfigurationAsync(
                 new McpClientConfiguration([
-                    new ApprovedMcpServer("trusted-bcs", "/bin/echo", [], root, ["*"])
+                    new ApprovedMcpServer("trusted-local", "/bin/echo", [], root, ["*"])
                 ]),
                 CancellationToken.None));
 
@@ -32,7 +32,7 @@ public sealed class McpClientSafetyTests
 
             Assert.Contains("exact tool allowlist", exception.Message, StringComparison.Ordinal);
             Assert.Equal(persistedBeforeInvalidSave, await File.ReadAllTextAsync(Path.Combine(root, "mcp-servers.json")));
-            Assert.Equal("trusted-bcs", Assert.Single(loaded.Servers!).Id);
+            Assert.Equal("trusted-local", Assert.Single(loaded.Servers!).Id);
             Assert.Equal("search_documents", Assert.Single(loaded.Servers!).SafeAllowedTools.Single());
         }
         finally
@@ -95,23 +95,20 @@ public sealed class McpClientSafetyTests
     }
 
     [Fact]
-    public async Task Legacy_bcs_gateway_is_upgraded_to_a_non_inherited_runtime_profile()
+    public async Task Runtime_profiles_are_rejected_for_generic_local_mcp_servers()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"small-yuki-bcs-profile-{Guid.NewGuid():N}");
+            var root = Path.Combine(Path.GetTempPath(), $"small-yuki-mcp-profile-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         try
         {
             var options = new YukiOptions("http://127.0.0.1:8081/v1/", "test", root, "test", 30, root, 16);
             var manager = new ApprovedMcpClientManager(options, new LocalPolicyStore(options), NullLogger<ApprovedMcpClientManager>.Instance);
 
-            await manager.SaveConfigurationAsync(new McpClientConfiguration([
-                new ApprovedMcpServer("bcs-mcp-gateway", "/bin/echo", ["gateway"], null, ["confluence.search_saved_chunks"])
-            ]), CancellationToken.None);
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => manager.SaveConfigurationAsync(new McpClientConfiguration([
+                new ApprovedMcpServer("trusted-local", "/bin/echo", ["gateway"], null, ["search_documents"], RuntimeProfile: "legacy-profile")
+            ]), CancellationToken.None));
 
-            var server = Assert.Single((await manager.GetConfigurationAsync(CancellationToken.None)).Servers!);
-
-            Assert.Equal("bcs-runtime", server.RuntimeProfile);
-            Assert.Empty(server.SafeEnvironment);
+            Assert.Contains("runtime profile", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

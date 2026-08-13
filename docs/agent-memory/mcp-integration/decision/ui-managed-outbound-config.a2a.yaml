@@ -17,9 +17,8 @@ related:
   - mcp-integration.decision.local-stdio-outbound
 payload:
   problem: The UI reports configured MCP status but cannot safely add or edit a local server allowlist.
-  decision: Validate complete drafts, store them with atomic replacement, and keep BCS as a local-stdio preset requiring a command and exact allowlist.
+  decision: Validate complete drafts and store them with atomic replacement.
   rationale: This avoids server discovery, partial configuration, implicit trust, and silent concurrent overwrites.
   consequences:
     - Remote transports, inherited environment, and automatic model calls remain excluded.
     - Revision checks and executable hash pinning remain future hardening work.
-    - A named BCS preset cannot imply that a BCS binary is installed or safe.

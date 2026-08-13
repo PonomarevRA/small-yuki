@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.scenario-autonomy-validation
+kind: outcome
+area: delegation
+status: completed
+title: Validate deterministic scenario routing and bounded iteration
+summary: Fixture-based QA confirms deterministic selection, one corrective review only within profile headroom, and stop-on-truncation/error.
+recorded: "2026-08-10"
+updated: "2026-08-10"
+tags: [delegation, scenarios, autonomy, testing]
+sources:
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskScenarioSelectorTests.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskScenarioAutonomyTests.cs
+  - kind: document
+    ref: docs/analysis/yuki-scenario-autonomy-test-report-2026-08-10.md
+payload:
+  change: Added fixture-based selection and autonomy regression coverage plus a test report.
+  measurement: 31 scenario/project tests and 186 full tests passed after timeout and attachment regressions on 2026-08-10.
+  result: Built-ins are the only slash/automatic selections; the bounded runner stops on truncation, timeout, or model failure.
+  next_action: Run a separate live-model smoke test when changing the installed local model.

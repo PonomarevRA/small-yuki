@@ -7,8 +7,9 @@ using System.Security.Cryptography;
 namespace SmallYuki.Mcp;
 
 /// <summary>
-/// Produces bounded, deterministic static-web application plans without asking the local model to generate code.
-/// A plan is held only in memory and can be written once through <see cref="WorkspaceFileWriter"/> after confirmation.
+/// Produces bounded static-web application plans. A plan is held only in memory and can be written once through
+/// <see cref="WorkspaceFileWriter"/> after confirmation. Model-generated source is accepted only for the fixed
+/// three-file static-web surface and never receives file-system authority itself.
 /// </summary>
 public sealed class SimpleAppBuilder(WorkspaceFileWriter fileWriter, LocalPolicyStore policy, TimeProvider? clock = null)
 {
@@ -29,6 +30,22 @@ public sealed class SimpleAppBuilder(WorkspaceFileWriter fileWriter, LocalPolicy
         var projectName = ValidateProjectName(request.ProjectName);
         var appType = NormalizeAppType(request.AppType);
         var batch = BuildBatch(projectName, appType, task);
+        return StoreProposal(projectName, appType, task, batch);
+    }
+
+    /// <summary>Creates a preview from bounded model source. Only index.html, styles.css, and app.js are accepted.</summary>
+    public SimpleAppProposal ProposeGenerated(SimpleAppProposalRequest request, IReadOnlyList<GeneratedStaticAppFile> generatedFiles)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(generatedFiles);
+        var task = TextLimits.Require(request.Task, nameof(request.Task), TaskMaximum);
+        var projectName = ValidateProjectName(request.ProjectName);
+        var appType = NormalizeAppType(request.AppType);
+        return StoreProposal(projectName, appType, task, BuildGeneratedBatch(projectName, generatedFiles));
+    }
+
+    private SimpleAppProposal StoreProposal(string projectName, string appType, string task, WorkspaceFileBatch batch)
+    {
         var proposalId = Guid.NewGuid().ToString("N");
         var expiresAt = _clock.GetUtcNow().Add(PlanLifetime);
         var targets = CaptureTargets(batch);
@@ -105,6 +122,71 @@ public sealed class SimpleAppBuilder(WorkspaceFileWriter fileWriter, LocalPolicy
             new WorkspaceFileWrite($"{projectName}/app.js", BuildJavaScript(appType, taskForJavaScript, projectName))
         ]);
     }
+
+    private static WorkspaceFileBatch BuildGeneratedBatch(string projectName, IReadOnlyList<GeneratedStaticAppFile> generatedFiles)
+    {
+        const int maximumFileCharacters = 48_000;
+        var expected = new[] { "index.html", "styles.css", "app.js" };
+        if (generatedFiles.Any(file => file is null))
+        {
+            throw new InvalidOperationException("Yuki returned an invalid generated file entry.");
+        }
+
+        var normalizedFiles = generatedFiles
+            .Select(file => new { Path = NormalizeGeneratedSourceName(file.Path), file.Content })
+            .ToArray();
+        if (normalizedFiles.Any(file => file.Path is null))
+        {
+            throw new InvalidOperationException("Yuki returned a source path outside the allowed static-app files: index.html, styles.css, and app.js. No files were prepared.");
+        }
+
+        var sourceFiles = normalizedFiles
+            .Select(file => new GeneratedStaticAppFile(file.Path!, file.Content))
+            .ToArray();
+        if (sourceFiles.GroupBy(file => file.Path, StringComparer.Ordinal).Any(group => group.Count() > 1))
+        {
+            throw new InvalidOperationException("Yuki returned more than one version of a required static source file. No files were prepared.");
+        }
+
+        var byPath = sourceFiles.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
+        if (expected.Any(path => !byPath.ContainsKey(path)))
+        {
+            throw new InvalidOperationException("Yuki did not return all required files: index.html, styles.css, and app.js. No files were prepared.");
+        }
+
+        foreach (var (path, content) in byPath)
+        {
+            if (string.IsNullOrWhiteSpace(content) || content.Length > maximumFileCharacters || ContainsForbiddenStaticWebCapability(content))
+            {
+                throw new InvalidOperationException($"Generated {path} is empty, too large, or uses a capability outside the local static-app boundary.");
+            }
+        }
+
+        return new WorkspaceFileBatch(expected.Select(path => new WorkspaceFileWrite($"{projectName}/{path}", byPath[path])).ToArray());
+    }
+
+    private static string? NormalizeGeneratedSourceName(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var fileName = Path.GetFileName(path.Trim().Trim('`').Replace('\\', '/')).ToLowerInvariant();
+        return fileName switch
+        {
+            "index.html" or "index.htm" => "index.html",
+            "styles.css" or "style.css" => "styles.css",
+            "app.js" or "script.js" or "main.js" => "app.js",
+            _ => null
+        };
+    }
+
+    private static bool ContainsForbiddenStaticWebCapability(string content) =>
+        Regex.IsMatch(content, @"\b(fetch|XMLHttpRequest|WebSocket|EventSource|importScripts|navigator\.sendBeacon)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+        Regex.IsMatch(content, @"\bimport\s*(?:\(|[""']|[\s\S]{0,120}?\bfrom\s*[""'])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+        Regex.IsMatch(content, @"<\s*(iframe|object|embed)\b|\bhttps?://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+        Regex.IsMatch(content, @"\b(?:src|href)\s*=\s*[""']\s*//|\burl\(\s*[""']?\s*//|[""']\s*//[a-z0-9][a-z0-9.-]*(?:/|[""'])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static IReadOnlyList<SimpleAppPlannedFile> DescribeFiles(WorkspaceFileBatch batch, IReadOnlyList<TargetState> targets) =>
         batch.Files!.Select((file, index) => new SimpleAppPlannedFile(

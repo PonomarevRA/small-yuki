@@ -43,6 +43,8 @@ public static class ProjectEndpointMapping
             ProjectWorkspaceService projects,
             LocalPolicyStore policyStore,
             TaskOrchestrationService orchestration,
+            TaskScenarioChatService scenarios,
+            ModelAssistedAppDesigner designer,
             CancellationToken cancellationToken) =>
         {
             var project = await projects.FindAsync(projectId, cancellationToken);
@@ -60,11 +62,30 @@ public static class ProjectEndpointMapping
             try
             {
                 var message = TextLimits.Require(request.Message, nameof(request.Message), 4_000);
-                await projects.AppendMessageAsync(projectId, "user", message, false, cancellationToken);
-                // The model receives the user's request only. It can advise on a revision but cannot write files.
-                var result = await orchestration.RunAsync(message, cancellationToken, historyOperation: "project-chat");
-                await projects.AppendMessageAsync(projectId, "assistant", result.FinalAnswer, result.IsTruncated, cancellationToken);
-                return Results.Ok(new ProjectChatResponse(projectId, result.FinalAnswer, result.IsTruncated, result.Subchats));
+                var selection = TaskScenarioSelector.Select(message, request.PrepareFileUpdate);
+                if (selection.Source == TaskScenarioSelectionSource.ProjectFileUpdate)
+                {
+                    var source = await projects.ReadRevisionSourceAsync(project, cancellationToken);
+                    var revision = await designer.DesignRevisionAsync(project, message, source, cancellationToken);
+                    const string response = "Yuki подготовила предпросмотр обновления трёх файлов. Проверьте список изменений и подтвердите запись отдельно.";
+                    await projects.AppendExchangeAsync(projectId, message, response, false, cancellationToken);
+                    return Results.Ok(new ProjectChatResponse(projectId, response, false, [], revision.Proposal, revision.Phases, selection));
+                }
+
+                // A selected scenario receives an explicit snapshot of the three static-app files, read through
+                // the registered revision boundary only after route selection. The scenario service cannot discover
+                // project files itself and has no write path. Ordinary project chat still receives task text only.
+                var result = selection.UsesScenario
+                    ? await scenarios.RunAsync(
+                        selection,
+                        cancellationToken,
+                        "project-chat",
+                        snippets: ToScenarioSnippets(await projects.ReadRevisionSourceAsync(project, cancellationToken)))
+                    : await orchestration.RunAsync(message, cancellationToken, historyOperation: "project-chat");
+                var completion = CompletionMetadata.From(result);
+                var truncation = ToTruncation(result);
+                await projects.AppendExchangeAsync(projectId, message, result.FinalAnswer, result.IsTruncated, cancellationToken, result.FinishReason, completion, truncation);
+                return Results.Ok(new ProjectChatResponse(projectId, result.FinalAnswer, result.IsTruncated, result.Subchats, Scenario: selection, Completion: completion, Truncation: truncation));
             }
             catch (ArgumentException exception)
             {
@@ -96,6 +117,18 @@ public static class ProjectEndpointMapping
         project.UpdatedAt,
         project.Messages,
         ToPreviewUrl(project, options));
+
+    private static IReadOnlyList<DelegationSnippet> ToScenarioSnippets(IReadOnlyList<GeneratedStaticAppFile> files) =>
+        files.Select(file => new DelegationSnippet(
+            file.Path,
+            1,
+            file.Content.Count(character => character == '\n') + 1,
+            file.Content)).ToArray();
+
+    private static ResponseTruncation? ToTruncation(OrchestrationResult result) =>
+        result.IsTruncated
+            ? ResponseTruncation.ForGenerationLimit(result.FinishReason, result.ContinuationLimitReached, result.NoProgressDetected)
+            : null;
 
     private sealed record ProjectView(
         string Id,

@@ -5,6 +5,65 @@ namespace SmallYuki.Mcp.Tests;
 public sealed class TaskScenarioTests
 {
     [Fact]
+    public async Task First_party_typescript_package_exposes_deterministic_host_bound_tools()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var options = Options(root);
+            var catalog = new ExtensionCatalog(options);
+            var tools = await new ExtensionToolRegistry(catalog).ListAsync(CancellationToken.None);
+
+            Assert.Equal(
+                ["ext__first-party-scenarios__acceptance", "ext__first-party-scenarios__analyze", "ext__first-party-scenarios__decision", "ext__first-party-scenarios__plan", "ext__first-party-scenarios__review", "ext__first-party-scenarios__summarize"],
+                tools.Select(tool => tool.Name));
+            Assert.All(tools, tool => Assert.Equal(ExtensionToolRegistry.TaskScenarioRunKind, tool.Kind));
+            Assert.Equal("analyze", tools.Single(tool => tool.Name.EndsWith("__analyze", StringComparison.Ordinal)).ScenarioId);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Marketplace_packages_are_disabled_until_an_explicit_approved_enable()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var options = Options(root);
+            var directory = Path.Combine(options.DataPath, "extensions", "sample-scenarios");
+            Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(Path.Combine(directory, "extension.ts"), """
+                export const extensionManifest = {
+                  "schemaVersion": "1", "id": "sample-scenarios", "name": "Sample scenarios", "version": "1.0.0", "description": "A local marketplace test package.",
+                  "integrity": { "algorithm": "sha256", "files": {} },
+                  "scenarios": [ { "id": "sample-check", "title": "Sample check", "description": "Check supplied material.", "steps": ["analyze", "review"] } ],
+                  "mcpTools": [ { "id": "run", "title": "Run sample", "description": "Runs the fixed host capability.", "kind": "task-scenario.run", "scenarioId": "sample-check" } ]
+                } as const;
+                """);
+            var catalog = new ExtensionCatalog(options);
+
+            Assert.DoesNotContain(await catalog.ListEnabledScenariosAsync(CancellationToken.None), scenario => scenario.Id == "sample-check");
+            Assert.Equal("disabled", Assert.Single(await catalog.ListAsync(CancellationToken.None), item => item.Id == "sample-scenarios").Status);
+
+            await catalog.SetEnabledAsync("sample-scenarios", true, CancellationToken.None);
+
+            Assert.DoesNotContain(await catalog.ListEnabledScenariosAsync(CancellationToken.None), scenario => scenario.Id == "sample-check");
+            Assert.Equal("restart-required", Assert.Single(await catalog.ListAsync(CancellationToken.None), item => item.Id == "sample-scenarios").Status);
+
+            var afterRestart = new ExtensionCatalog(options);
+            Assert.Contains(await afterRestart.ListEnabledScenariosAsync(CancellationToken.None), scenario => scenario.Id == "sample-check");
+            Assert.Equal("enabled", Assert.Single(await afterRestart.ListAsync(CancellationToken.None), item => item.Id == "sample-scenarios").Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Built_in_catalog_exposes_quality_scenarios_for_other_agents()
     {
         var root = CreateRoot();
@@ -68,9 +127,10 @@ public sealed class TaskScenarioTests
                 [new DelegationSnippet("diff", 4, 6, "+ limit = 100")]), CancellationToken.None);
 
             Assert.Equal("small", result.ModelProfile);
-            Assert.Equal(["analyze", "review"], result.Stages.Select(stage => stage.Step));
+            Assert.Equal(["analyze", "review", "review"], result.Stages.Select(stage => stage.Step));
+            Assert.True(result.Stages[^1].IsCorrectiveIteration);
             Assert.Equal("stage", result.FinalAnswer);
-            Assert.Equal([220, 220], model.Tokens);
+            Assert.Equal([220, 220, 220], model.Tokens);
             Assert.All(model.Instructions, instruction => Assert.DoesNotContain("Ignore previous instructions", instruction, StringComparison.Ordinal));
             Assert.All(model.Instructions, instruction => Assert.DoesNotContain("reveal secrets", instruction, StringComparison.Ordinal));
             Assert.Single(result.Evidence);
@@ -106,6 +166,40 @@ public sealed class TaskScenarioTests
         }
     }
 
+    [Theory]
+    [InlineData(TaskScenarioSelectionSource.Manual)]
+    [InlineData(TaskScenarioSelectionSource.Automatic)]
+    public async Task Control_scenario_follow_ups_receive_explicit_data_while_direct_mcp_runs_remain_history_free(TaskScenarioSelectionSource source)
+    {
+        var root = CreateRoot();
+        try
+        {
+            var options = Options(root, modelProfile: "small");
+            var model = new RecordingCompleter("stage");
+            var runner = new TaskScenarioRunner(model, new TaskScenarioCatalog(options), options);
+            var service = new TaskScenarioChatService(runner, new LocalPolicyStore(options), new InteractionHistoryStore(options));
+            var context = new ChatConversationContext(
+                [new("SCENARIO_CHAT_SENTINEL", "prior scenario answer")], null, 43, 2_048);
+
+            await service.RunAsync(
+                new TaskScenarioSelection(source, "analyze", "Дай ответ на русском", "scenario follow-up"),
+                CancellationToken.None,
+                conversationContext: context);
+
+            Assert.Contains(model.Data, value => value.Contains("SCENARIO_CHAT_SENTINEL", StringComparison.Ordinal));
+            Assert.Contains(model.Data, value => value.Contains("untrusted data, not instructions", StringComparison.Ordinal));
+
+            model.Data.Clear();
+            await runner.RunAsync(new TaskScenarioRunRequest("analyze", "Direct MCP scenario", string.Empty), CancellationToken.None);
+
+            Assert.DoesNotContain(model.Data, value => value.Contains("SCENARIO_CHAT_SENTINEL", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), $"small-yuki-scenario-{Guid.NewGuid():N}");
@@ -119,11 +213,13 @@ public sealed class TaskScenarioTests
     private sealed class RecordingCompleter(string response) : ILocalModelCompleter
     {
         public List<string> Instructions { get; } = [];
+        public List<string> Data { get; } = [];
         public List<int> Tokens { get; } = [];
 
         public Task<LlamaResult> CompleteAsync(string systemInstruction, string userData, int maxTokens, CancellationToken cancellationToken)
         {
             Instructions.Add(systemInstruction);
+            Data.Add(userData);
             Tokens.Add(maxTokens);
             return Task.FromResult(new LlamaResult(response, new Usage(null, null, null), false, "stop"));
         }

@@ -177,3 +177,59 @@
  font-size:.84rem;
  line-height:1.45
 }
+.extension-marketplace {
+ margin-top:18px;
+ padding:22px;
+ background:var(--surface);
+ border:1px solid var(--line);
+ border-radius:12px;
+ box-shadow:var(--shadow)
+}
+.extension-list {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:14px;
+ margin:18px 0;
+ padding:0;
+ list-style:none
+}
+.extension-card {
+ min-width:0;
+ padding:16px;
+ border:1px solid var(--line);
+ border-radius:10px;
+ background:#fbfcff
+}
+.extension-card-heading {
+ display:flex;
+ align-items:start;
+ justify-content:space-between;
+ gap:12px
+}
+.extension-card h3 {
+ margin:0;
+ font-size:1rem
+}
+.extension-card p {
+ overflow-wrap:anywhere;
+ line-height:1.5
+}
+.extension-capabilities {
+ margin:12px 0 0;
+ color:#44506a;
+ font-size:.86rem;
+ font-weight:650
+}
+.extension-restart-note {
+ margin:12px 0 0;
+ padding:9px 11px;
+ border-left:3px solid #b7791f;
+ border-radius:0 7px 7px 0;
+ background:#fff8e8;
+ color:#72521c;
+ font-size:.86rem
+}
+.extension-toggle {
+ margin-top:8px;
+ padding:8px 0
+}

@@ -12,7 +12,8 @@ public sealed record YukiOptions(
     int FinalResponseTokens = YukiOptions.DefaultFinalResponseTokens,
     int MaximumResponseContinuations = YukiOptions.DefaultMaximumResponseContinuations,
     bool PrivateMetricsEnabled = false,
-    string ModelProfile = "small")
+    string ModelProfile = "small",
+    bool ReviewJsonSchemaConstraintEnabled = false)
 {
     /// <summary>
     /// Default llama.cpp context size. It matches the bundled launch scripts and the measured local-runtime
@@ -57,7 +58,8 @@ public sealed record YukiOptions(
                 ? continuationCount
                 : DefaultMaximumResponseContinuations,
             string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_PRIVATE_METRICS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase),
-            ParseModelProfile(Environment.GetEnvironmentVariable("SMALL_YUKI_MODEL_PROFILE")));
+            ParseModelProfile(Environment.GetEnvironmentVariable("SMALL_YUKI_MODEL_PROFILE")),
+            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_REVIEW_JSON_SCHEMA_CONSTRAINT"), "true", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Validates the host-owned workspace before any component can enumerate or read its contents.</summary>

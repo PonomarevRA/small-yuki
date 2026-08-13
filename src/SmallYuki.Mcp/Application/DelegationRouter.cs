@@ -15,7 +15,14 @@ public static class DelegationRouter
             ["extract_acceptance_criteria"] = (12_000, 400),
             ["make_test_matrix"] = (12_000, 480),
             ["normalize_changelog"] = (12_000, 400),
-            ["review_diff_checklist"] = (12_000, 480)
+            // Opt-in evidence review has an independent, compact protocol; legacy review remains unchanged.
+            ["minimal_evidence_review"] = (12_000, 320),
+            // Opt-in two-stage review. The caller retains the complete atomic execution path; there is no automatic
+            // promotion from the one-pass legacy contract.
+            ["review_diff_checklist_staged"] = (30_000, 320),
+            // Review findings carry cited evidence and a reproducible path, so this one closed skill receives the
+            // larger bounded output budget. It is still one local-model call only.
+            ["review_diff_checklist"] = (12_000, 960)
         };
 
     /// <summary>Validates the card without reading files, history, memory, or any external source.</summary>

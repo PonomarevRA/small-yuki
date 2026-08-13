@@ -1,0 +1,13 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: control-ui
+kind: outcome
+objects:
+  - id: control-ui.outcome.mascot-derived-logo
+    title: Add mascot-derived browser and standalone logo
+    status: completed
+    summary: A canonical SVG now supplies the Control UI mark, browser icons and generated macOS AppIcon.icns.
+    path: mascot-derived-logo.a2a.yaml
+    tags: [branding, browser, macos, logo]
+    recorded: "2026-08-10"
+    updated: "2026-08-10"
