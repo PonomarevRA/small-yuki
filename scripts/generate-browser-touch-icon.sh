@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Regenerate the checked-in Apple touch icon from the canonical SVG logo.
+# Regenerate the checked-in Apple touch icon from the canonical PNG or legacy SVG master.
 if [[ "$#" -ne 2 ]]; then
-  echo "Usage: $0 <logo.svg> <touch-icon.png>" >&2
+  echo "Usage: $0 <logo.png|logo.svg> <touch-icon.png>" >&2
   exit 64
 fi
 
@@ -25,12 +25,15 @@ TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/small-yuki-touch-icon.XXXXXX")"
 cleanup() { rm -rf "$TEMP_DIR"; }
 trap cleanup EXIT
 
-qlmanage -t -s 1024 -o "$TEMP_DIR" "$SOURCE_LOGO" >/dev/null
-THUMBNAIL="$TEMP_DIR/$(basename "$SOURCE_LOGO").png"
-if [[ ! -f "$THUMBNAIL" ]]; then
-  echo "Quick Look did not render the logo source: $SOURCE_LOGO" >&2
-  exit 70
-fi
-
 mkdir -p "$(dirname "$OUTPUT_ICON")"
-sips -z 180 180 "$THUMBNAIL" --out "$OUTPUT_ICON" >/dev/null
+if [[ "$SOURCE_LOGO" == *.png ]]; then
+  sips -z 180 180 "$SOURCE_LOGO" --out "$OUTPUT_ICON" >/dev/null
+else
+  qlmanage -t -s 1024 -o "$TEMP_DIR" "$SOURCE_LOGO" >/dev/null
+  THUMBNAIL="$TEMP_DIR/$(basename "$SOURCE_LOGO").png"
+  if [[ ! -f "$THUMBNAIL" ]]; then
+    echo "Quick Look did not render the logo source: $SOURCE_LOGO" >&2
+    exit 70
+  fi
+  sips -z 180 180 "$THUMBNAIL" --out "$OUTPUT_ICON" >/dev/null
+fi

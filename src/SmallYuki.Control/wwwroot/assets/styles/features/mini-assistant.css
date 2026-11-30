@@ -1,0 +1,10 @@
+.mini-assistant-mode, .mini-assistant-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+#mini-assistant-controls { display: grid; gap: 8px; }
+#mini-assistant-controls[hidden], #mini-assistant-read[hidden], #mini-assistant-cancel[hidden] { display: none; }
+#mini-assistant-read { display: grid; gap: 8px; }
+#mini-assistant-read label { display: grid; gap: 4px; }
+#mini-assistant-read input:not([type="checkbox"]), #mini-assistant-read textarea { width: 100%; min-width: 0; }
+#mini-assistant-read .mini-assistant-approval { display: flex; align-items: center; gap: 6px; }
+.mini-assistant-receipt { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer.is-fast .icon-profile-picker, .composer.is-fast .icon-strict-toggle,
+.composer.is-fast #chat-scenario-hint, .composer.is-fast #chat-context-budget { display: none; }

@@ -1,0 +1,7 @@
+{
+  "src/SmallYuki.Mcp/Application/TaskRunProgressProjection.cs": "e9ba6365e33c2da8fc42ed510bbbcbf853c785b100d20b8609a3ec7153c930e4",
+  "src/SmallYuki.Control/wwwroot/assets/app.js": "63ed923dafc4a4bfd42c1b3fcd7b67fe51b0f0086cb784e9436e6db37f3f9b19",
+  "tests/SmallYuki.Mcp.Tests/TaskRunProgressProjectionTests.cs": "85ce244438cba57838ac819ee7644fa2899fcff713841fe97baf650cb24f7afb",
+  "tests/control-ui.test.cjs": "b1256b26f18fa24816732d7d30034431b41677111e82c1648437993dfa08f5e7",
+  "tests/SmallYuki.Mcp.Tests/ProgressUiContractTests.cs": "6a8e60611839b0917593778471b7ee1290aa6797aa1159898c19739f88c231af"
+}

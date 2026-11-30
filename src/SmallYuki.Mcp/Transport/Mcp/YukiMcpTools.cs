@@ -93,6 +93,49 @@ public static class YukiMcpTools
         CancellationToken cancellationToken) =>
         runner.RunAsync(new TaskScenarioRunRequest(scenarioId, task, input, snippets), cancellationToken);
 
+    [McpServerTool(Name = "discuss_wellbeing", Title = "Discuss wellbeing", ReadOnly = true)]
+    [Description("Starts one explicitly consented non-clinical wellbeing check-in, reflection, next-step, or light small-talk conversation. It is not therapy, diagnosis, or emergency support; a deterministic safety gate runs before the local model.")]
+    public static Task<WellbeingConversationResult> DiscussWellbeing(
+        WellbeingConversationService service,
+        [Description("checkIn, reflection, nextStep, or smallTalk.")] WellbeingMode mode,
+        [Description("Short text to discuss; it is not saved by this tool.")] string message,
+        [Description("Must be true to confirm this individual non-clinical wellbeing discussion.")] bool consent,
+        CancellationToken cancellationToken) =>
+        service.DiscussAsync(new WellbeingConversationRequest(mode, message, consent), cancellationToken);
+
+    [McpServerTool(Name = "save_wellbeing_artifact", Title = "Save wellbeing artifact", ReadOnly = false, Idempotent = false)]
+    [Description("Saves one short caller-written wellbeing artifact in the separate local LanceDB table. It never accepts or stores a chat transcript or model response.")]
+    public static Task<WellbeingArtifact> SaveWellbeingArtifact(
+        LanceWellbeingArtifactStore store,
+        [Description("checkIn, reflection, nextStep, or smallTalk.")] WellbeingMode mode,
+        [Description("Short title.")] string title,
+        [Description("Short user-written takeaway or next step; no transcript or model response.")] string note,
+        [Description("Must be true for this individual artifact save.")] bool approved,
+        CancellationToken cancellationToken)
+    {
+        if (!approved) throw new InvalidOperationException("Set approved to true to save a wellbeing artifact.");
+        return store.SaveAsync(new WellbeingArtifactWrite(mode, title, note), cancellationToken);
+    }
+
+    [McpServerTool(Name = "list_wellbeing_artifacts", Title = "List wellbeing artifacts", ReadOnly = true)]
+    [Description("Lists short user-approved wellbeing artifacts from their separate local LanceDB table.")]
+    public static Task<IReadOnlyList<WellbeingArtifact>> ListWellbeingArtifacts(
+        LanceWellbeingArtifactStore store,
+        [Description("Number of artifacts from 1 through 50.")] int limit,
+        CancellationToken cancellationToken) => store.ListAsync(limit, cancellationToken);
+
+    [McpServerTool(Name = "delete_wellbeing_artifact", Title = "Delete wellbeing artifact", ReadOnly = false, Idempotent = true)]
+    [Description("Deletes one identified wellbeing artifact from the separate local store after explicit approval.")]
+    public static Task<bool> DeleteWellbeingArtifact(
+        LanceWellbeingArtifactStore store,
+        [Description("Artifact id returned by list_wellbeing_artifacts.")] string id,
+        [Description("Must be true for this individual deletion.")] bool approved,
+        CancellationToken cancellationToken)
+    {
+        if (!approved) throw new InvalidOperationException("Set approved to true to delete a wellbeing artifact.");
+        return store.DeleteAsync(id, cancellationToken);
+    }
+
     [McpServerTool(Name = "start_task_scenario", Title = "Start task scenario with progress", ReadOnly = true)]
     [Description("Starts an opt-in bounded local scenario and returns immediately with an in-process execution id and capability key. Use get_execution_progress for host-confirmed code-owned stage lifecycle and get_execution_result for the final artifact. Progress never contains prompts, caller material, model output, or hidden reasoning.")]
     public static Task<ScenarioExecutionAdmission> StartTaskScenario(

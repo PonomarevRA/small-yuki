@@ -17,15 +17,11 @@ archives unpack to `Small Yuki.app`.
 
 The release includes the .NET runtime and the three Small Yuki hosts
 (`Control`, `Mcp`, and `Acp`), so installing a .NET SDK is unnecessary. It
-does **not** include a GGUF model or `llama-server`: the model is 2.8+ GB and
-is intentionally outside source control and release archives. Get the model
-from the source named in `models/model-manifest.json`, verify its SHA-256, and
-provide a compatible local `llama-server` separately.
-
-Place the model in the `models` subdirectory of the data location below, or
-set `SMALL_YUKI_MODEL_PATH` to its absolute path. Set
-`SMALL_YUKI_LLAMA_SERVER_BIN` to the executable if it is not on `PATH`. The UI
-still starts without inference when either prerequisite is absent.
+does **not** include a GGUF model or `llama-server` in release archives. On first
+launch, when `SMALL_YUKI_MODEL_PATH` is not set explicitly, Control downloads
+the model named in `models/model-manifest.json`, verifies SHA-256, and starts
+`llama-server` when a compatible binary is available. Place `llama-server` in
+the platform `runtime` data folder or set `SMALL_YUKI_LLAMA_SERVER_BIN`.
 
 | Platform | UI entry point | Persistent data location |
 | --- | --- | --- |

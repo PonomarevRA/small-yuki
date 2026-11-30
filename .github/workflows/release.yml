@@ -166,7 +166,7 @@ jobs:
 
           These are self-contained .NET builds for Windows x64, Linux x64, and macOS (Apple Silicon and Intel). A .NET SDK is not required.
 
-          The GGUF model and \`llama-server\` are intentionally not bundled. Download and verify the model named in \`models/model-manifest.json\`, then provide a compatible local \`llama-server\`. See \`docs/releases.md\` in the matching source tag for commands, data locations, and unsigned macOS guidance.
+          The GGUF model and \`llama-server\` are intentionally not bundled in release archives. On first launch, when \`SMALL_YUKI_MODEL_PATH\` is not set explicitly, Control downloads the model named in \`models/model-manifest.json\`, verifies SHA-256, and starts \`llama-server\` automatically. You still need a compatible local \`llama-server\` binary in the data \`runtime\` folder or on \`PATH\`. See \`docs/releases.md\`, \`docs/macos-install-and-update.md\`, and \`docs/windows-install-and-update.md\` in the matching source tag.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --draft

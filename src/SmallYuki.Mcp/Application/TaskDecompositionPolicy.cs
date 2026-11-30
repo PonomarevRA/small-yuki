@@ -62,6 +62,26 @@ internal static class TaskDecompositionPolicy
     /// <summary>Classifies only scope and available authority; it never determines a substantive answer to the task.</summary>
     public static TaskScopeDecision Assess(string task, bool codeTask)
     {
+        if (IconIntentGate.TrySelect(task, out _))
+        {
+            return new TaskScopeDecision(
+                false,
+                true,
+                IsRussian(task)
+                    ? "Нет. Запрос на иконку обрабатывается отдельным mini-skill без ролевого конвейера."
+                    : "No. Icon requests are handled by a dedicated mini-skill without a role pipeline.");
+        }
+
+        if (MermaidIntentGate.TrySelect(task, out _))
+        {
+            return new TaskScopeDecision(
+                false,
+                true,
+                IsRussian(task)
+                    ? "Нет. Запрос на Mermaid-диаграмму обрабатывается отдельным mini-skill без ролевого конвейера."
+                    : "No. Mermaid diagram requests are handled by a dedicated mini-skill without a role pipeline.");
+        }
+
         var russian = IsRussian(task);
         if (ContainsAny(task, ImageGenerationMarkers))
         {

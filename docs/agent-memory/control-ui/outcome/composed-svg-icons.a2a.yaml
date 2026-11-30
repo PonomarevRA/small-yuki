@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.composed-svg-icons
+kind: outcome
+area: control-ui
+status: completed
+title: Generate raw SVG variants and verify them with the standalone model
+summary: Icon generation requests one raw SVG per variant, accepts the standard SVG namespace, and has opt-in Docker live checks.
+recorded: "2026-08-23"
+updated: "2026-08-23"
+tags: [chat, svg, docker, testing, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/IconGenerationService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LiveIconGenerationDockerTests.cs
+payload:
+  change: Replaced the fragile multi-SVG JSON response with one model-authored SVG request per preview and allowed the canonical SVG XML namespace.
+  measurement: Focused icon tests pass; a live Control API request returned three validated SVG data-URI previews.
+  result: Generic natural-language icon requests now follow the format Qwen actually emits instead of being rejected for its namespace declaration.
+  next_action: Run the opt-in Docker suite after its cached llama.cpp server image is available; it mounts the standalone GGUF read-only and removes its container.

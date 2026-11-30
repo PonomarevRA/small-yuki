@@ -1,0 +1,13 @@
+[
+  {
+    "id": "qwen3.8-27b-q3",
+    "displayName": "Qwen3.8 · 27B · Q3_K_M",
+    "memoryHint": "Около 15–18 ГБ памяти при контексте 8K",
+    "alias": "small-yuki-local",
+    "fileName": "Qwen3.8-27B-Q3_K_M.gguf",
+    "source": "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF",
+    "downloadUrl": "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF/resolve/87410e7b9a5c21e6ca70c0c9cc5237de909fe621/Qwen3.8-27B-Q3_K_M.gguf",
+    "sizeBytes": 13404051168,
+    "sha256": "14865aaef0b6c26a013538782d366443c7298b11d5df9f0fb829d34d1963f869"
+  }
+]

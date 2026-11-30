@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.redesigned-app-icon
+kind: outcome
+area: control-ui
+status: completed
+title: Redesign the Small Yuki chihuahua app icon
+summary: A compact sculpted chihuahua PNG master supplies native ICNS and small browser assets; legacy SVG remains historical.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [branding, macos, logo, assets]
+supersedes: [control-ui.outcome.mascot-derived-logo]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/brand/small-yuki-logo.png
+  - kind: code
+    ref: scripts/generate-macos-icon.sh
+  - kind: code
+    ref: scripts/generate-brand-assets.sh
+  - kind: document
+    ref: docs/brand/app-icon.md
+payload:
+  change: Replaced the narrow outlined mascot icon with a compact shaded cream chihuahua on indigo; PNG is the current master for browser and native derivatives.
+  result: Reviewed 16/32/180px derivatives and valid 10-representation ICNS; raster generation is independent of Quick Look while historical SVG callers remain supported.
+  next_action: Generate checked-in browser sizes with generate-brand-assets.sh before building; preserve the full PNG master and compare the signed installed icon after updates.

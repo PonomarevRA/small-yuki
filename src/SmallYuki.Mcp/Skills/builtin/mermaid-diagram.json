@@ -1,0 +1,28 @@
+{
+  "schema_version": "openai-skill/v1",
+  "name": "mermaid-diagram",
+  "description": "Design, validate, and return a bounded Mermaid diagram for explicit diagram commands.",
+  "instructions": "The host plans diagram blocks locally, drafts Mermaid source, validates it, runs a critic pass, and returns markdown with a mermaid fence.",
+  "metadata": {
+    "title": "Mermaid diagram",
+    "kind": "mermaid",
+    "triggers": [
+      "/mermaid ",
+      "/diagram ",
+      "создай mermaid",
+      "создать mermaid",
+      "создай диаграмму",
+      "создать диаграмму",
+      "построй диаграмму",
+      "построить диаграмму",
+      "сделай диаграмму",
+      "сгенерируй диаграмму",
+      "нарисуй блок-схем",
+      "mermaid диаграм",
+      "flowchart",
+      "sequence diagram",
+      "блок-схем"
+    ],
+    "source": "builtin"
+  }
+}

@@ -1,17 +1,27 @@
 namespace SmallYuki.Mcp;
 
 /// <summary>
-/// Host-owned assembly for a length-limited answer. It merges only an exact suffix/prefix overlap and never asks
-/// the model to interpret earlier output. The result exposes a truthful terminal state instead of a misleading
-/// completed-looking message.
+/// Host-owned assembly for a length-limited answer. Native prefill parts join verbatim, while legacy text
+/// continuations merge an exact suffix/prefix overlap. The result retains the runtime terminal state;
+/// assembly never asks the model to reinterpret earlier output.
 /// </summary>
 public static class CompletionAssembler
 {
+    /// <summary>Assembles completed segments and retains the final runtime stop condition.</summary>
+    /// <param name="parts">Ordered nonempty collection of generated parts.</param>
+    /// <param name="continuationsUsed">Completed continuation calls.</param>
+    /// <param name="continuationCap">Host allowance for further segments.</param>
+    /// <param name="noProgressDetected">Whether the caller already observed stalled generation.</param>
+    /// <param name="appendVerbatim">True for native assistant prefill, which may stop inside a word; false for legacy overlap assembly.</param>
+    /// <returns>Complete, partial or interrupted text with host-owned metadata.</returns>
+    /// <exception cref="ArgumentException">No generated part is available.</exception>
+    /// <exception cref="ArgumentNullException">The part collection is null.</exception>
     public static CompletionAssembly Assemble(
         IReadOnlyList<LlamaResult> parts,
         int continuationsUsed,
         int continuationCap,
-        bool noProgressDetected = false)
+        bool noProgressDetected = false,
+        bool appendVerbatim = false)
     {
         ArgumentNullException.ThrowIfNull(parts);
         if (parts.Count == 0) throw new ArgumentException("At least one completion part is required.", nameof(parts));
@@ -20,7 +30,8 @@ public static class CompletionAssembler
         for (var index = 1; index < parts.Count; index++)
         {
             var next = parts[index].Content ?? string.Empty;
-            var merged = MergeExactOverlap(assembled, next);
+            // Native prefill can stop mid-word; preserve the exact next characters rather than insert a separator.
+            var merged = appendVerbatim ? assembled + next : MergeExactOverlap(assembled, next);
             if (merged.Length == assembled.Length && next.Length > 0)
             {
                 noProgressDetected = true;

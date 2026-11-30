@@ -1,0 +1,20 @@
+schema: agent-memory-object/v1
+id: wellbeing.outcome.small-talk-role
+kind: outcome
+area: wellbeing
+status: completed
+title: Add a bounded light-conversation wellbeing role
+summary: The consented wellbeing tool now offers a small-talk mode with the same safety gate.
+recorded: "2026-08-22"
+updated: "2026-08-22"
+tags: [wellbeing, smalltalk, consent, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/WellbeingConversationService.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/WellbeingConversationTests.cs
+payload:
+  change: Added the SmallTalk mode and its fixed friendly conversation prompt.
+  measurement: Focused wellbeing tests verify the prompt and consent path.
+  result: Light conversation remains opt-in, non-clinical, and crisis-gated.
+  next_action: Keep future wellbeing modes inside the same explicit consent boundary.

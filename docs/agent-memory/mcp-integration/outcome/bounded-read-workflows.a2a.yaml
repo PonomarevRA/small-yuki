@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: mcp-integration.outcome.bounded-read-workflows
+kind: outcome
+area: mcp-integration
+status: completed
+title: Add target-pinned MCP read workflows to Yuki
+summary: Yuki consumes independent MCP services through host-owned bounded read recipes and exact operator grants.
+recorded: "2026-10-30"
+updated: "2026-10-30"
+tags: [mcp, read-grants, atlas, tasks, design]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/McpWorkflowRunner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/McpWorkflowReadSession.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/McpWorkflowLiveTests.cs
+  - kind: document
+    ref: docs/mcp-workflows.md
+payload:
+  change: Adds run_mcp_task and scoped chat commands for Atlas/API, tasks, design previews and one generic text read.
+  boundary: Extends the historical explicit-call decision only for exact operator-reviewed read grants; policy, allowlists and original target pins remain authoritative.
+  measurement: Source regression and isolated real Atlas/tasks/design workflows passed; code expressions are projected lexically and retained beside model explanations.
+  result: No Yuki embedding in Atlas, model-driven writes, dispatch retries, server installation or automatic grant creation. Unicode escaping no longer artificially inflates the transport size limit.
+  limitation: Large Atlas descriptions need future section navigation; model prose remains fallible. Installed bundle activation and distinct critic approval are not established by source tests.
+  next_action: Keep independent review pending and qualify activation separately before claiming installed behavior.

@@ -1,0 +1,18 @@
+{
+  "schema_version": "openai-skill/v1",
+  "name": "icon-standalone",
+  "description": "Generate two or three safe SVG icon previews from an explicit icon command.",
+  "instructions": "The host generates bounded safe SVG icon previews locally. Match explicit icon commands only.",
+  "metadata": {
+    "title": "SVG icon",
+    "kind": "icon",
+    "triggers": [
+      "/icon ",
+      "/icon2 ",
+      "создай иконку",
+      "создать иконку",
+      "сгенерируй иконку"
+    ],
+    "source": "builtin"
+  }
+}

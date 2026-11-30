@@ -3,6 +3,14 @@ version: 1
 area: delegation
 kind: outcome
 objects:
+  - id: delegation.outcome.bounded-harness-overhead
+    title: Bound journal overhead and repair execution lifecycle races
+    status: completed
+    summary: Direct UTF-8 tail reads and source-free draft estimates reduce work; atomic leases preserve ordering.
+    path: bounded-harness-overhead.a2a.yaml
+    tags: [harness, performance, journals, admission, projects]
+    recorded: "2026-10-30"
+    updated: "2026-10-30"
   - id: delegation.outcome.deterministic-task-router
     title: Gate local microtasks with an explicit task-card router
     status: completed
@@ -51,3 +59,11 @@ objects:
     tags: [delegation, review, evidence, mcp, testing]
     recorded: "2026-08-12"
     updated: "2026-08-12"
+  - id: delegation.outcome.host-evidence-and-block-extraction
+    title: Host-owned evidence selection and bounded model work
+    status: completed
+    summary: Exact evidence IDs, sequential text blocks and model budgets strengthen local extraction; completed answer parts survive timeout.
+    path: host-evidence-and-block-extraction.a2a.yaml
+    tags: [delegation, context, evidence, completion, model-profile]
+    recorded: "2026-10-30"
+    updated: "2026-10-30"

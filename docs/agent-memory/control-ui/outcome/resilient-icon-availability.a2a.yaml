@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.resilient-icon-availability
+kind: outcome
+area: control-ui
+status: completed
+title: Preserve safe icon output when strict source review is inconclusive
+summary: The icon pipeline recovers SVG embedded in model wrappers and retains structurally safe model variants with an explicit lower-assurance label.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, icon, svg, validation, fallback, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/IconGenerationService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/HostIconTemplateCatalog.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/IconMiniSkillTests.cs
+payload:
+  change: Added bounded SVG-wrapper extraction and rescue prompts, exact cat templates, and a model-basic tier that retains only normalized non-placeholder SVG after strict source review is inconclusive.
+  measurement: Focused icon, history and Markdown tests passed; the rebuilt local Control returned host templates for a kitten and an explicitly labelled model-basic response for a rocket.
+  result: Safety normalization and geometry rejection remain hard gates while text-only critic review no longer converts an otherwise safe vector into an empty response.
+  next_action: Keep the host catalog exact and bounded; do not present model-basic as visual recognition proof.

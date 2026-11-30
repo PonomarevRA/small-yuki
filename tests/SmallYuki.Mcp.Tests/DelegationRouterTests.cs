@@ -5,6 +5,13 @@ namespace SmallYuki.Mcp.Tests;
 public sealed class DelegationRouterTests
 {
     [Fact]
+    public void Accepted_router_kinds_have_exactly_one_schema_executor_contract()
+    {
+        Assert.Empty(DelegationRouter.AcceptedKinds.Except(SchemaMicroSkillSchemas.SupportedKinds));
+        Assert.Empty(SchemaMicroSkillSchemas.SupportedKinds.Except(DelegationRouter.AcceptedKinds));
+    }
+
+    [Fact]
     public void Known_microtask_is_accepted_without_model_classification()
     {
         var route = DelegationRouter.Route(new DelegationTaskCard("make_test_matrix", "Подготовить тесты", "Короткий контракт", "JSON matrix", "codex"));

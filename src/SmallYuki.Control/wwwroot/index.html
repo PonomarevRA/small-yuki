@@ -6,21 +6,28 @@
   <meta name="theme-color" content="#111827">
   <meta name="application-name" content="Small Yuki">
   <title>small-yuki · локальный ассистент</title>
-  <link rel="icon" href="/assets/brand/small-yuki-logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/brand/small-yuki-favicon.png" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/small-yuki-touch-icon.png">
   <link rel="stylesheet" href="/assets/ui-kit.css">
+  <link rel="stylesheet" href="/assets/vendor/ag-design/loading-indicator.css">
+  <link rel="stylesheet" href="/assets/styles/features/mini-assistant.css">
+  <link rel="stylesheet" href="/assets/styles/features/workspace-projects.css">
+  <link rel="stylesheet" href="/assets/styles/features/workspace-shell.css">
+  <link rel="stylesheet" href="/assets/styles/features/native-shell.css">
+  <link rel="stylesheet" href="/assets/styles/features/chat-layout.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Перейти к содержанию</a>
   <div class="app-shell">
     <header class="topbar">
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Боковая панель" title="Боковая панель">☰</button>
       <a class="brand" href="?view=chat" data-route="chat" aria-label="small-yuki, чат">
-        <img class="brand-mark" src="/assets/brand/small-yuki-logo.svg" width="32" height="32" alt=""><span>small-yuki</span>
+        <img class="brand-mark" src="/assets/brand/small-yuki-brand.png" width="32" height="32" alt=""><span>small-yuki</span>
       </a>
       <div class="runtime-state" id="runtime-state" aria-live="polite"><span class="status-dot"></span>Проверяю runtime…</div>
     </header>
 
-    <aside class="sidebar" aria-label="Основная навигация">
+    <aside id="workspace-sidebar" class="sidebar" aria-label="Основная навигация">
       <nav class="navigation">
         <a href="?view=chat" data-route="chat"><span aria-hidden="true">◉</span> Чат</a>
         <a href="?view=builder" data-route="builder"><span aria-hidden="true">⌘</span> Приложения</a>
@@ -32,50 +39,107 @@
         <a href="?view=about" data-route="about"><span aria-hidden="true">i</span> О проекте</a>
       </nav>
       <section class="chat-tree" id="chat-sessions" aria-labelledby="chat-sessions-title" hidden>
+        <details id="chat-session-disclosure" class="chat-session-disclosure" open><summary>Чаты</summary>
         <div class="chat-tree-heading">
           <h2 id="chat-sessions-title">Чаты</h2>
           <button class="chat-tree-new" id="new-chat-session" type="button" aria-label="Создать новый чат" title="Новый чат">+</button>
         </div>
-        <p class="chat-tree-label">Недавние</p>
+        <label class="workspace-project-scope" for="workspace-project-picker">Проект
+          <select id="workspace-project-picker"><option value="">Без проекта</option></select>
+        </label>
+        <details class="workspace-scope-details"><summary>Контекст проекта</summary><p class="workspace-scope-note" id="chat-workspace-context" role="status">Общий чат без контекста папки.</p></details>
+        <label class="sr-only" for="chat-session-search">Поиск чатов</label><input id="chat-session-search" type="search" placeholder="Найти чат…" autocomplete="off" maxlength="200">
+        <p class="chat-tree-label">Чаты выбранного проекта</p>
         <ol id="chat-session-list" class="chat-session-list" aria-label="Дерево обычных чатов"></ol>
         <p id="chat-sessions-feedback" class="chat-tree-feedback" role="status" aria-live="polite"></p>
+        </details>
       </section>
-      <p class="sidebar-note">Только локально<br><code>127.0.0.1:8090</code></p>
+      <p class="sidebar-note">Локальный ассистент</p>
     </aside>
 
     <main id="main" class="main-content" tabindex="-1">
       <section class="view" data-view="chat">
         <div class="view-heading">
-          <div><p class="eyebrow">Локальный диалог</p><h1>Чат с small-yuki</h1><p>Сначала Yuki оценивает объём задачи. Для сложной задачи API возвращает шесть уточняющих пунктов, назначение ролей и их последовательность; для простой — отвечает без лишних этапов. UI показывает только подтверждённую сводку API, а не скрытые рассуждения модели. Сообщения не покидают этот компьютер.</p></div>
+          <div><h1 id="chat-view-title">Новый чат</h1><small id="chat-model-state" role="status">Проверяю модель…</small><details class="chat-help-details"><summary>Как работает Yuki</summary><p>Спросите Yuki, попросите объяснить текст или подготовить черновик. Подключённые инструменты работают по вашим разрешениям.</p><p>Сначала Yuki оценивает объём задачи. Для сложной задачи API возвращает шесть уточняющих пунктов, назначение ролей и их последовательность; для простой — отвечает без лишних этапов. UI показывает только подтверждённую сводку API, а не скрытые рассуждения модели. Подключённые инструменты работают по вашим разрешениям.</p></details></div>
           <button class="button button-secondary" id="refresh-chat" type="button">Обновить историю</button>
         </div>
+        <section id="model-setup-banner" class="model-setup-banner" hidden aria-live="polite">
+          <div id="model-startup-loader" class="model-startup-loader" hidden>
+            <span id="model-startup-visual"></span>
+            <button id="model-startup-motion" class="button button-secondary" type="button">Приостановить анимацию</button>
+          </div>
+          <div class="model-setup-banner-copy">
+            <strong id="model-setup-banner-title">Подготовка локальной модели</strong>
+            <p id="model-setup-banner-message" class="muted">Проверяю состояние модели…</p>
+            <progress id="model-setup-progress" max="100" value="0" hidden></progress>
+          </div>
+        </section>
         <div class="chat-stage">
           <div class="chat-column">
             <div id="chat-scroll-region" class="chat-panel" tabindex="0" aria-live="polite" aria-label="Сообщения чата">
-              <div id="chat-empty" class="empty-state"><strong>Начните диалог</strong><span>Задайте короткий вопрос, попросите объяснить текст или сделать черновик.</span></div>
+              <div id="chat-empty" class="empty-state"><img class="chat-welcome-mark" src="/assets/brand/small-yuki-brand.png" width="56" height="56" alt=""><strong>С чего начнём?</strong><p>Разобрать код, объяснить сложное или подготовить текст.</p><div class="chat-starters"><button type="button" data-starter="code">Объяснить фрагмент</button><button type="button" data-starter="summary">Краткий итог</button><button type="button" data-starter="api">Описать API</button></div></div>
               <ol id="chat-messages" class="message-list"></ol>
             </div>
             <button id="chat-scroll-to-latest" class="chat-scroll-to-latest" type="button" aria-controls="chat-messages" hidden>К последнему сообщению</button>
+            <div class="chat-composer-surface">
             <form id="chat-form" class="composer">
               <label class="sr-only" for="chat-input">Сообщение для модели</label>
-              <textarea id="chat-input" rows="3" maxlength="24000" placeholder="Напишите сообщение…" required></textarea>
-              <small class="form-hint">Сценарии: <code>/review</code>, <code>/summarize</code>, <code>/analyze</code>, <code>/plan</code>, <code>/acceptance</code>, <code>/decision</code>. Без команды Yuki запускает только однозначно подходящий встроенный сценарий.</small>
-              <div class="composer-footer">
-                <span id="chat-help">⌘↵ или Ctrl+Enter — отправить</span>
-                <details class="chat-context-budget" id="chat-context-budget" hidden aria-labelledby="chat-context-budget-title">
+              <textarea id="chat-input" rows="3" maxlength="4000" aria-describedby="chat-draft-hint" placeholder="Напишите сообщение…" required></textarea>
+              <div id="mini-assistant-controls" hidden>
+                <label class="mini-assistant-kind" for="mini-assistant-kind">Задача <select id="mini-assistant-kind"><option value="answer">Краткий ответ</option><option value="summary">Краткое содержание</option><option value="extract">Извлечь факты с цитатами</option><option value="approved_read">Один approved read</option></select></label>
+                <small class="form-hint">Только это сообщение, без истории и сохранения в чат. До 2000 символов, один read и один вызов модели; лимит 8 секунд.</small>
+                <details id="mini-assistant-read" hidden><summary>Явный read-вызов</summary>
+                  <label>Server ID<input id="mini-assistant-server" maxlength="128" autocomplete="off"></label>
+                  <label>Tool name<input id="mini-assistant-tool" maxlength="128" autocomplete="off"></label>
+                  <label>Параметры JSON<textarea id="mini-assistant-arguments" maxlength="4000" rows="2">{}</textarea></label>
+                  <label class="mini-assistant-approval"><input type="checkbox" id="mini-assistant-approved">Подтверждаю только этот read-вызов</label>
+                  <small class="form-hint">Нужен отдельный operator grant и совпадающий fingerprint конфигурации. Неизвестные инструменты отклоняются.</small>
+                </details>
+              </div>
+
+            </form>
+            <details id="chat-composer-options" class="chat-composer-options" name="chat-inspector">
+              <summary title="Параметры сообщения" aria-label="Параметры сообщения" aria-controls="chat-composer-options-panel">⋯</summary>
+              <div id="chat-composer-options-panel" class="chat-composer-options-panel">
+                <strong>Параметры сообщения</strong>
+                <label class="mini-assistant-mode" for="chat-mode">Режим <select form="chat-form" id="chat-mode"><option value="normal">Обычный</option><option value="fast">Быстрый</option></select></label>
+<details id="chat-icon-options" class="chat-icon-options"><summary title="Параметры SVG-иконок">Иконки</summary><div class="chat-icon-options-fields">
+                <label class="icon-profile-picker" for="chat-icon-profile"><span>Стиль иконки</span><select form="chat-form" id="chat-icon-profile"><option value="minimal">Минималистичный</option></select></label>
+                <label class="icon-strict-toggle" for="chat-icon-strict"><input form="chat-form" id="chat-icon-strict" type="checkbox" checked> Строгий контроль силуэта</label>
+                </div></details>
+<details class="chat-help-details" id="chat-examples"><summary>Подсказки</summary><div class="chat-help-panel"><small id="chat-draft-hint" class="form-hint">До 4000 символов. Черновики последних 20 чатов сохраняются при переключении. Перезагрузка страницы очищает их.</small><span id="chat-help">⌘↵ или Ctrl+Enter — отправить</span><small class="form-hint" id="chat-scenario-hint">Сценарии: <code>/review</code>, <code>/summarize</code>, <code>/analyze</code>, <code>/plan</code>, <code>/acceptance</code>, <code>/decision</code>. Для иконок: <code>/icon кофейная чашка</code> (3 варианта) или <code>/icon2 кофейная чашка</code> (2 варианта). Для диаграмм: <code>/mermaid процесс сохранения заказа</code>.</small></div></details>
+              </div>
+            </details>
+            <details id="chat-model-picker" class="chat-model-picker" name="chat-inspector">
+              <summary id="chat-model-trigger" title="Выбрать модель" aria-controls="chat-model-panel">
+                <span id="chat-model-pill-name">Выбрать модель</span><small id="chat-model-pill-status" hidden>· подготовка</small><span class="chat-model-chevron" aria-hidden="true"></span>
+              </summary>
+              <div id="chat-model-panel" class="chat-model-panel">
+                <strong>Модель</strong>
+                <p id="chat-model-help" class="muted">Выберите модель, чтобы переключить её для всех чатов и MCP.</p>
+                <form id="chat-model-selection-form" class="model-choice-form">
+                  <label class="sr-only" for="chat-local-model-select">Модель</label>
+                  <select id="chat-local-model-select" hidden disabled></select>
+                  <button id="chat-apply-local-model" type="submit" hidden disabled>Переключить модель</button>
+                  <div id="chat-model-options" class="chat-model-options" role="group" aria-label="Доступные модели"></div>
+                  <details class="chat-model-information"><summary id="chat-model-runtime-summary">Контекст и память</summary>
+                  <p class="muted" id="chat-model-selection-memory" hidden></p>
+                  <p class="muted chat-model-window" id="chat-model-context">Размер окна пока неизвестен.</p>
+                  </details>
+                </form>
+                <p id="chat-model-selection-feedback" role="status" aria-live="polite">Проверяю доступные модели…</p>
+              </div>
+            </details>
+                <details name="chat-inspector" class="chat-context-budget" id="chat-context-budget" hidden aria-labelledby="chat-context-budget-title">
                   <summary><span id="chat-context-budget-title">Контекст</span><strong id="chat-context-budget-summary">Проверяю оценку…</strong></summary>
                   <div class="context-budget-popover">
                     <div class="context-budget-meter" role="meter" aria-label="Оценочное использование контекстного бюджета" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="chat-context-budget-fill"></span></div>
-                    <p id="chat-context-budget-recommendation" class="muted"></p>
+                    <p id="chat-context-budget-detail"></p><p id="chat-context-budget-recommendation" class="muted"></p>
                   </div>
                 </details>
-                <button class="button" id="send-message" type="submit">Отправить</button>
-              </div>
-            </form>
+            <div class="chat-send-controls"><button class="button button-secondary" id="mini-assistant-cancel" type="button" hidden>Остановить</button><button class="button" id="send-message" type="submit" form="chat-form">Отправить</button></div>
+            </div>
           </div>
-          <aside class="chat-mascot" aria-hidden="true">
-            <div id="chat-mascot-sprite" class="chat-mascot-sprite"></div>
-          </aside>
         </div>
       </section>
 
@@ -100,9 +164,9 @@
           <form id="simple-app-form" class="app-builder-form" novalidate>
             <fieldset>
               <legend>Задача</legend>
-              <label class="builder-field" for="simple-app-name"><span>Имя проекта</span><input id="simple-app-name" name="projectName" maxlength="48" pattern="[a-z][a-z0-9-]{0,47}" placeholder="weather-card" required><small>Строчные латинские буквы, цифры и дефис. Папка будет создана внутри разрешённого рабочего каталога.</small></label>
+              <label class="builder-field" for="simple-app-name"><span>Имя проекта</span><input aria-describedby="simple-app-name-hint simple-app-name-error" id="simple-app-name" name="projectName" maxlength="48" pattern="[a-z][a-z0-9-]{0,47}" placeholder="weather-card" required><small id="simple-app-name-hint">Строчные латинские буквы, цифры и дефис. Папка будет создана внутри разрешённого рабочего каталога.</small><span id="simple-app-name-error" class="form-feedback-error"></span></label>
               <label class="builder-field" for="simple-app-template"><span>Тип приложения</span><select id="simple-app-template" name="appType" required><option value="checklist">Чек-лист</option><option value="notes">Заметки</option><option value="landing">Стартовая страница</option><option value="fishing-game">Игра «Рыбалка»</option></select><small>Для первых трёх вариантов Yuki генерирует index.html, styles.css и app.js под запрос. Игра создаётся из проверенного шаблона, а затем может дорабатываться через чат проекта.</small></label>
-              <label class="builder-field" for="simple-app-task"><span>Что должно делать приложение</span><textarea id="simple-app-task" name="task" rows="7" maxlength="4000" required placeholder="Например: локальная страница со списком покупок, добавлением и отметкой выполненных задач."></textarea><small>Опишите одну небольшую задачу и нужные действия. Код создаётся только после предпросмотра списка файлов и вашего одноразового подтверждения.</small></label>
+              <label class="builder-field" for="simple-app-task"><span>Что должно делать приложение</span><textarea aria-describedby="simple-app-task-hint simple-app-task-error" id="simple-app-task" name="task" rows="7" maxlength="4000" required placeholder="Например: локальная страница со списком покупок, добавлением и отметкой выполненных задач."></textarea><small id="simple-app-task-hint">Опишите одну небольшую задачу и нужные действия. Код создаётся только после предпросмотра списка файлов и вашего одноразового подтверждения.</small><span id="simple-app-task-error" class="form-feedback-error"></span></label>
             </fieldset>
             <p class="policy-warning" id="simple-app-policy-warning" role="status">Проверяю политику записи…</p>
             <div class="form-actions"><button class="button" id="propose-simple-app" type="submit">Подготовить план</button><span id="simple-app-feedback" aria-live="polite"></span></div>
@@ -124,7 +188,28 @@
       </section>
 
       <section class="view" data-view="projects" hidden>
-        <div class="view-heading"><div><p class="eyebrow">Постоянные проекты</p><h1>Приложения и их чат</h1><p>Через чат можно обсудить идею или подготовить обновление трёх файлов. Запись всегда требует отдельного одноразового подтверждения.</p></div><button class="button button-secondary" id="refresh-projects" type="button">Обновить</button></div>
+        <div class="view-heading"><div><p class="eyebrow">Постоянные проекты</p><h1>Рабочие проекты</h1><p>Подключайте папки, ведите отдельные чаты и задавайте инструкции для каждого проекта. Созданные приложения доступны ниже.</p></div></div>
+        <section class="workspace-project-section" aria-labelledby="workspace-projects-title">
+          <div class="subsection-heading"><h2 id="workspace-projects-title">Ваши папки</h2><div class="workspace-project-actions"><button class="button button-secondary" type="button" id="workspace-project-refresh">Обновить папки</button><button class="button" type="button" id="workspace-project-new">Подключить папку</button></div></div>
+          <p>Подключите существующую папку по полному пути. У каждого проекта свои чаты, инструкции и контекст файлов. Подключение сохраняет ссылку на папку; исходники остаются на месте.</p>
+          <div class="workspace-project-filters"><label for="workspace-project-search">Найти проект<input id="workspace-project-search" type="search" autocomplete="off" placeholder="Название или путь"></label><label class="workspace-archive-filter"><input id="workspace-project-show-archived" type="checkbox">Показать архив</label></div>
+          <p id="workspace-project-list-status" class="muted" role="status" aria-live="polite"></p>
+          <p id="workspace-project-feedback" role="status" aria-live="polite"></p>
+          <ol id="workspace-project-list" class="workspace-project-list" aria-describedby="workspace-project-list-status"></ol>
+          <form id="workspace-project-form" class="workspace-project-form" aria-labelledby="workspace-project-form-title" hidden>
+            <h3 id="workspace-project-form-title" class="workspace-wide">Подключить папку</h3>
+            <input type="hidden" id="workspace-project-id">
+            <label class="builder-field" for="workspace-project-name"><span>Название</span><input id="workspace-project-name" maxlength="80" required placeholder="Мой проект"></label>
+            <label class="builder-field" for="workspace-project-root"><span>Полный путь к папке</span><input id="workspace-project-root" maxlength="4096" required placeholder="/Users/username/Projects/my-project"><small>Папка уже должна существовать. Для другой папки подключите новый проект.</small></label>
+            <label class="builder-field workspace-wide" for="workspace-project-instructions"><span>Инструкции проекта</span><textarea id="workspace-project-instructions" rows="4" maxlength="6000" placeholder="Например: отвечай по-русски; используй терминологию README."></textarea><small>Yuki также читает корневой AGENTS.md в пределах лимита контекста и политики чтения.</small></label>
+            <details class="workspace-wide"><summary>Связанные сервисы</summary>
+              <label class="builder-field" for="workspace-project-atlas"><span>ID проекта в Code Atlas</span><input id="workspace-project-atlas" maxlength="100"><small>Для вопросов по коду через настроенное подключение Atlas.</small></label>
+              <label class="builder-field" for="workspace-project-tasks"><span>ID пространства ag-tasks</span><input id="workspace-project-tasks" maxlength="100"><small>Для чтения задач этого проекта через настроенное MCP-подключение.</small></label>
+            </details>
+            <div class="form-actions workspace-wide"><button class="button" type="submit" id="workspace-project-save">Подключить проект</button><button class="button button-secondary" type="button" id="workspace-project-close">Закрыть настройки</button></div>
+          </form>
+        </section>
+        <div class="subsection-heading"><h2>Созданные приложения</h2><button class="button button-secondary" id="refresh-projects" type="button">Обновить приложения</button></div>
         <div class="project-layout">
           <ol id="project-list" class="project-list" aria-live="polite"></ol>
           <section id="project-detail" class="project-detail" hidden aria-labelledby="project-title">
@@ -212,6 +297,17 @@
 
       <section class="view" data-view="settings" hidden>
         <div class="view-heading"><div><p class="eyebrow">Безопасность и данные</p><h1>Настройки доступа</h1><p>Изменения применяются ко всем локальным MCP-, ACP- и UI-запросам.</p></div></div>
+        <section class="subsection model-selection" aria-labelledby="model-selection-title">
+          <h2 id="model-selection-title">Локальная модель</h2>
+          <p id="model-selection-help">Переключение заменит работающую модель. История чатов сохраняется.</p>
+          <form id="model-selection-form">
+            <label for="local-model-select">Модель для новых запросов</label>
+            <select id="local-model-select" aria-describedby="model-selection-help model-selection-memory model-context" disabled></select>
+            <p class="muted" id="model-selection-memory"></p><p class="muted" id="model-context">Размер окна пока неизвестен.</p>
+            <div class="form-actions"><button class="button" id="apply-local-model" type="submit" disabled>Переключить модель</button></div>
+          </form>
+          <p id="model-selection-feedback" role="status" aria-live="polite">Проверяю доступные модели…</p>
+        </section>
         <form id="policy-form" class="settings-form">
           <fieldset><legend>Разрешённые действия</legend>
             <label class="toggle"><input id="summarizeEnabled" type="checkbox"><span><strong>Диалог и суммаризация</strong><small>Отправлять текст локальной модели.</small></span></label>
@@ -240,6 +336,20 @@
             <div class="form-actions"><button class="button button-secondary" id="add-behavior-rule" type="button">+ Добавить правило</button><button class="button" type="submit">Сохранить правила</button><span id="behavior-rules-feedback" aria-live="polite"></span></div>
           </form>
         </section>
+        <section class="subsection icon-profiles" aria-labelledby="icon-profiles-title">
+          <div class="subsection-heading"><div><p class="eyebrow">Генерация SVG</p><h2 id="icon-profiles-title">Профили стиля иконок</h2></div></div>
+          <p>Профиль меняет только палитру, толщину линии и скругление. Он не добавляет модели новые инструкции, доступ к файлам или внешним сервисам. Встроенные варианты нельзя изменить; свои профили можно добавить или отредактировать.</p>
+          <form id="icon-profiles-form" class="icon-profiles-form" novalidate>
+            <div id="icon-profiles-list" class="icon-profiles-list" aria-live="polite"></div>
+            <div class="form-actions"><button class="button button-secondary" id="add-icon-profile" type="button">+ Добавить профиль</button><button class="button" type="submit">Сохранить профили</button><span id="icon-profiles-feedback" aria-live="polite"></span></div>
+          </form>
+        </section>
+        <section class="subsection self-learning-skills" aria-labelledby="self-learning-skills-title">
+          <div class="subsection-heading"><div><p class="eyebrow">Самообучение</p><h2 id="self-learning-skills-title">Навыки самообучения</h2></div><button class="button button-secondary" id="refresh-self-learning-skills" type="button">Обновить</button></div>
+          <p>Здесь показаны встроенные и сохранённые навыки. Yuki повторно использует подходящие навыки; обычные вопросы не создают новые. Чтобы добавить навык, начните запрос с «научись» или /learn. Каталоги сохраняются при переустановке.</p>
+          <p id="self-learning-skills-feedback" class="muted" role="status" aria-live="polite">Загружаю каталог навыков…</p>
+          <ul id="self-learning-skills-list" class="self-learning-skills-list" aria-live="polite"></ul>
+        </section>
         <section class="subsection safe-config" aria-labelledby="safe-config-title">
           <div class="subsection-heading"><div><p class="eyebrow">Только для просмотра</p><h2 id="safe-config-title">Состояние и безопасная сводка конфигурации</h2></div><button class="button button-secondary" id="refresh-safe-configuration" type="button">Обновить сводку</button></div>
           <p class="muted">Данные читаются только из локальных status/config endpoint. Эта сводка не запускает MCP-процессы и не показывает command, arguments, рабочие папки, значения переменных окружения или секреты.</p>
@@ -256,6 +366,16 @@
       </section>
     </main>
   </div>
+  <script src="/assets/mini-assistant.js" defer></script>
+  <script src="/assets/chat-drafts.js" defer></script>
+  <script src="/assets/workspace-projects.js" defer></script>
+  <script src="/assets/vendor/ag-design/sidebar.js" defer></script>
+  <script src="/assets/native-shell.js" defer></script>
+  <script src="/assets/chat-experience.js" defer></script>
+  <script src="/assets/chat-disclosure.js" defer></script>
+  <script src="/assets/chat-model-picker.js" defer></script>
+  <script src="/assets/model-selection.js" defer></script>
+  <script type="module" src="/assets/model-startup.js"></script>
   <script src="/assets/app.js" defer></script>
 </body>
 </html>

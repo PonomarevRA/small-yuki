@@ -47,7 +47,13 @@ public sealed record PrivateModelMetric(
     int? OutputCharacters,
     long LatencyMilliseconds,
     ModelMetricPhase Phase,
-    string? Escalation);
+    string? Escalation)
+{
+    public int? MeasuredPromptTokens { get; init; }
+    public int? RuntimePromptTokens { get; init; }
+    public int? RuntimeCompletionTokens { get; init; }
+    public int? CachedPromptTokens { get; init; }
+}
 
 /// <summary>Safe snapshot of opt-in, in-memory local model measurements.</summary>
 public sealed record PrivateModelMetricsSnapshot(bool Enabled, IReadOnlyList<PrivateModelMetric> Samples);
@@ -55,10 +61,17 @@ public sealed record PrivateModelMetricsSnapshot(bool Enabled, IReadOnlyList<Pri
 /// <summary>Optional token accounting provided by llama-server.</summary>
 public sealed record Usage(int? PromptTokens, int? CompletionTokens, int? TotalTokens)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? CachedPromptTokens { get; init; }
+
     public static Usage From(JsonElement element) => new(
         ReadInt(element, "prompt_tokens"),
         ReadInt(element, "completion_tokens"),
-        ReadInt(element, "total_tokens"));
+        ReadInt(element, "total_tokens"))
+    {
+        CachedPromptTokens = element.TryGetProperty("prompt_tokens_details", out var details) &&
+            details.ValueKind == JsonValueKind.Object ? ReadInt(details, "cached_tokens") : null
+    };
 
     private static int? ReadInt(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : null;

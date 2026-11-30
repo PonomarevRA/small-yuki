@@ -1,3 +1,4 @@
+using SmallYuki.Control.Features.WorkspaceProjects;
 using SmallYuki.Mcp;
 
 namespace SmallYuki.Control.Features.Chats;
@@ -9,11 +10,15 @@ internal static class ChatMessageEndpointMapping
         app.MapPost("/api/chat", ChatMessageHandler.HandleAsync);
 }
 
-/// <summary>Coordinates one normal-chat request while preserving same-chat ordering and asynchronous coverage runs.</summary>
+/// <summary>Coordinates normal and project-owned chat requests while preserving saved scope, same-chat ordering and asynchronous runs.</summary>
 internal static class ChatMessageHandler
 {
+    /// <summary>Resolves saved chat ownership before routing; project messages require a matching local browser origin and cannot retarget a chat.</summary>
     internal static async Task<IResult> HandleAsync(
         ChatRequest request,
+        HttpContext httpContext,
+        WorkspaceProjectCatalog workspaceProjects,
+        WorkspaceProjectChatService projectChats,
         LocalPolicyStore policyStore,
         ChatSessionStore chats,
         ChatContextBudgetEstimator estimator,
@@ -24,6 +29,11 @@ internal static class ChatMessageHandler
         StructuredCoverageTaskRunExecutor structuredRuns,
         NormalOrchestrationTaskRunExecutor normalRuns,
         TaskScenarioChatService scenarios,
+        WellbeingConversationService wellbeing,
+        SelfLearningSkillService selfLearningSkills,
+        InteractionHistoryStore history,
+        McpWorkflowService mcpWorkflows,
+        McpWorkflowRouting mcpRouting,
         CancellationToken cancellationToken)
     {
         var policy = await policyStore.GetAsync(cancellationToken);
@@ -35,6 +45,34 @@ internal static class ChatMessageHandler
         try
         {
             var message = TextLimits.Require(request.Message, nameof(request.Message), 4_000);
+            if (request.IconVariantCount is not null &&
+                IconIntentGate.TrySelect(message, out var explicitIconIntent) &&
+                request.IconVariantCount != explicitIconIntent.VariantCount)
+            {
+                throw new ArgumentException("IconVariantCount must match explicit /icon or /icon2 command.", nameof(request));
+            }
+
+            var existingChat = string.IsNullOrWhiteSpace(request.ChatId) ? null : await chats.FindAsync(request.ChatId, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(request.ChatId) && existingChat is null) return Results.NotFound();
+            if (request.ProjectId is not null && existingChat is not null && existingChat.ProjectId != request.ProjectId)
+                return Results.Problem("Чат принадлежит другому проекту. Откройте или создайте чат выбранного проекта.", statusCode: 409);
+            if (request.ProjectId is not null || existingChat?.ProjectId is not null)
+            {
+                if (!LocalProjectOrigin.Allows(httpContext)) return Results.StatusCode(403);
+                var projectId = existingChat?.ProjectId ?? request.ProjectId!;
+                await workspaceProjects.OpenAsync(projectId, cancellationToken);
+                var projectChat = existingChat ?? await chats.CreateAsync(null, cancellationToken, projectId);
+                if (!TaskScenarioSelector.Select(message).UsesScenario && McpWorkflowSelector.Select(message, mcpRouting) is null &&
+                    orchestration.RequiresStagedProgress(message))
+                    return await StartNormalRunAsync(projectChat.Id, message, requestSequencer, taskRuns, normalRuns, cancellationToken);
+                await using var lease = await requestSequencer.EnterAsync(projectChat.Id, cancellationToken);
+                var turn = await projectChats.RunAsync(projectChat.Id, message, cancellationToken);
+                var projectResult = turn.Result;
+                return Results.Ok(new ChatResponse(projectResult.FinalAnswer, projectResult.Subchats, projectResult.IsTruncated, projectResult.FinishReason,
+                    ChatId: projectChat.Id, Context: turn.Budget, Completion: CompletionMetadata.From(projectResult),
+                    McpWorkflow: turn.McpWorkflow, WorkspaceProject: turn.Project));
+            }
+
             var chat = string.IsNullOrWhiteSpace(request.ChatId)
                 ? await chats.CreateAsync(null, cancellationToken)
                 : await chats.FindAsync(request.ChatId, cancellationToken);
@@ -43,28 +81,67 @@ internal static class ChatMessageHandler
                 return Results.NotFound();
             }
 
-            var selection = TaskScenarioSelector.Select(message);
-            if (selection.Source is TaskScenarioSelectionSource.Orchestration or TaskScenarioSelectionSource.Automatic &&
-                StructuredCoverageAdapter.TryCreate(message) is { } structuredPlan)
+            IAsyncDisposable? chatLease = await requestSequencer.EnterAsync(chat.Id, cancellationToken);
+            try
             {
-                return await StartStructuredRunAsync(
-                    chat.Id, message, structuredPlan, requestSequencer, taskRuns, structuredRuns, cancellationToken);
+                // A queued deletion may have won admission after the initial route lookup.
+                chat = await chats.FindAsync(chat.Id, cancellationToken);
+                if (chat is null) return Results.NotFound();
+                if (McpWorkflowSelector.Select(message, mcpRouting, chat.McpScope) is { } mcpRequest)
+                {
+                    var response = await mcpWorkflows.RunAsync(mcpRequest, cancellationToken);
+                    if (policy.IsEnabled(YukiCapability.HistoryWrite))
+                        await history.AppendAsync("chat", message, response.Answer, cancellationToken,
+                            response.Status == "partial", chat.Id);
+                    var replaceScope = response.Scope is not null || mcpRequest.Kind is "atlas-project" or "atlas-callers";
+                    await chats.TouchAsync(chat.Id, message, cancellationToken, response.Scope, replaceScope);
+                    return Results.Ok(new ChatResponse(response.Answer, [], response.Status == "partial", response.Error,
+                        ChatId: chat.Id, McpWorkflow: response));
+                }
+                // Select context only after earlier same-chat replies have been durably appended.
+                var conversationContext = await conversationContextBuilder.BuildAsync(chat.Id, message, cancellationToken);
+                if (await selfLearningSkills.TryHandleAsync(message, request.IconProfileId, request.IconStrictSilhouette,
+                    cancellationToken, conversationContext) is { } skillResult)
+                {
+                    return await CreateSkillChatResponseAsync(chat, message, skillResult, policy, chats, history,
+                        estimator, conversationContext, cancellationToken);
+                }
+                var selection = TaskScenarioSelector.Select(message);
+                if (selection.Source is TaskScenarioSelectionSource.Orchestration or TaskScenarioSelectionSource.Automatic &&
+                    StructuredCoverageAdapter.TryCreate(message) is { } structuredPlan)
+                {
+                    var admission = await StartStructuredRunAsync(
+                        chat.Id, message, structuredPlan, requestSequencer, taskRuns, structuredRuns, cancellationToken, chatLease);
+                    chatLease = null; // The worker now owns this lane through history persistence.
+                    return admission;
+                }
+
+                var wellbeingMode = !selection.UsesScenario && WellbeingConversationSelector.TrySelect(message, out var selectedMode)
+                    ? selectedMode
+                    : (WellbeingMode?)null;
+                if (!selection.UsesScenario && wellbeingMode is null && orchestration.RequiresStagedProgress(message))
+                {
+                    var admission = await StartNormalRunAsync(chat.Id, message, requestSequencer, taskRuns, normalRuns, cancellationToken, chatLease);
+                    chatLease = null;
+                    return admission;
+                }
+
+                var result = selection.UsesScenario
+                    ? await scenarios.RunAsync(selection, cancellationToken, "chat", chat.Id, conversationContext: conversationContext)
+                    : wellbeingMode is { } mode
+                        ? await RunWellbeingChatAsync(wellbeing, history, policy, mode, message, chat.Id, conversationContext, cancellationToken)
+                        : await orchestration.RunAsync(message, cancellationToken, historyOperation: "chat", historyChatId: chat.Id, conversationContext: conversationContext);
+
+                return await CreateChatResponseAsync(
+                    result, selection, chat, message, chats, estimator, conversationContext, cancellationToken);
+            }
+            finally
+            {
+                if (chatLease is not null) await chatLease.DisposeAsync();
             }
 
-            if (!selection.UsesScenario && orchestration.RequiresStagedProgress(message))
-            {
-                return await StartNormalRunAsync(chat.Id, message, requestSequencer, taskRuns, normalRuns, cancellationToken);
-            }
-
-            await using var chatLease = await requestSequencer.EnterAsync(chat.Id, cancellationToken);
-            var conversationContext = await conversationContextBuilder.BuildAsync(chat.Id, message, cancellationToken);
-            var result = selection.UsesScenario
-                ? await scenarios.RunAsync(selection, cancellationToken, "chat", chat.Id, conversationContext: conversationContext)
-                : await orchestration.RunAsync(message, cancellationToken, historyOperation: "chat", historyChatId: chat.Id, conversationContext: conversationContext);
-
-            return await CreateChatResponseAsync(
-                result, selection, chat, message, chats, estimator, conversationContext, cancellationToken);
         }
+        catch (KeyNotFoundException) { return Results.NotFound(); }
         catch (ArgumentException exception)
         {
             return Results.Problem(exception.Message, statusCode: StatusCodes.Status400BadRequest);
@@ -79,6 +156,7 @@ internal static class ChatMessageHandler
         }
     }
 
+    /// <summary>Transfers an admitted or newly acquired chat lane to the worker; failed admissions release it.</summary>
     private static async Task<IResult> StartStructuredRunAsync(
         string chatId,
         string message,
@@ -86,11 +164,12 @@ internal static class ChatMessageHandler
         ChatRequestSequencer requestSequencer,
         TaskRunRegistry taskRuns,
         StructuredCoverageTaskRunExecutor structuredRuns,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IAsyncDisposable? admittedLease = null)
     {
         // The lease deliberately outlives this HTTP request and transfers to the worker. A newer same-chat request
         // queues behind the admitted run and therefore sees its persisted exchange.
-        var structuredLease = await requestSequencer.EnterAsync(chatId, cancellationToken);
+        var structuredLease = admittedLease ?? await requestSequencer.EnterAsync(chatId, cancellationToken);
         if (!structuredRuns.TryReserve())
         {
             await structuredLease.DisposeAsync();
@@ -117,15 +196,17 @@ internal static class ChatMessageHandler
         return QueueBusy();
     }
 
+    /// <summary>Enqueues normal work under the existing chat lane when supplied; ownership lasts through history persistence.</summary>
     private static async Task<IResult> StartNormalRunAsync(
         string chatId,
         string message,
         ChatRequestSequencer requestSequencer,
         TaskRunRegistry taskRuns,
         NormalOrchestrationTaskRunExecutor normalRuns,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IAsyncDisposable? admittedLease = null)
     {
-        var lease = await requestSequencer.EnterAsync(chatId, cancellationToken);
+        var lease = admittedLease ?? await requestSequencer.EnterAsync(chatId, cancellationToken);
         if (!normalRuns.TryReserve())
         {
             await lease.DisposeAsync();
@@ -155,9 +236,82 @@ internal static class ChatMessageHandler
     private static IReadOnlyList<WorkPlanUnit> ToPlan(StructuredCoveragePlan plan, string status) =>
         plan.Units.Select(unit => new WorkPlanUnit(unit.Id, unit.Label, status)).ToArray();
 
+    /// <summary>
+    /// A clear wellbeing keyword is an express request for this local chat response only. No artifact is created;
+    /// normal history remains governed by the existing HistoryWrite policy.
+    /// </summary>
+    private static async Task<OrchestrationResult> RunWellbeingChatAsync(
+        WellbeingConversationService wellbeing,
+        InteractionHistoryStore history,
+        LocalPolicy policy,
+        WellbeingMode mode,
+        string message,
+        string chatId,
+        ChatConversationContext conversationContext,
+        CancellationToken cancellationToken)
+    {
+        var result = await wellbeing.DiscussAsync(
+            new WellbeingConversationRequest(mode, message, Consent: true),
+            cancellationToken,
+            conversationContext);
+        if (policy.IsEnabled(YukiCapability.HistoryWrite))
+        {
+            await history.AppendAsync("chat", message, result.Response, cancellationToken, chatId: chatId);
+        }
+
+        return new OrchestrationResult(
+            Guid.NewGuid().ToString("N"),
+            false,
+            [],
+            [],
+            result.Response);
+    }
+
     private static IResult QueueBusy() => Results.Problem(
         "Локальная очередь обработки занята. Повторите запрос позже.",
         statusCode: StatusCodes.Status429TooManyRequests);
+
+    /// <summary>Persists a skill turn under the caller's held chat lane and reports its pre-execution context selection.</summary>
+    private static async Task<IResult> CreateSkillChatResponseAsync(
+        LocalChatSession chat,
+        string message,
+        SelfLearningSkillExecution skillResult,
+        LocalPolicy policy,
+        ChatSessionStore chats,
+        InteractionHistoryStore history,
+        ChatContextBudgetEstimator estimator,
+        ChatConversationContext conversationContext,
+        CancellationToken cancellationToken)
+    {
+        var completion = skillResult.Completion;
+        var incomplete = completion is not null && completion.Status != CompletionStatus.Complete;
+        var truncation = incomplete ? ResponseTruncation.ForGenerationLimit(completion!.FinishReason,
+            completion.ContinuationLimitReached, completion.NoProgressDetected) : null;
+        // A disconnected client can still recover already-generated text from the durable chat journal.
+        using var persistenceDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var persistenceToken = persistenceDeadline.Token;
+        if (policy.IsEnabled(YukiCapability.HistoryWrite))
+        {
+            await history.AppendAsync("chat", message, skillResult.Message, persistenceToken, incomplete, chatId: chat.Id, outputTruncation: truncation,
+                process: CreateIconHistoryProcess(skillResult.Icons), icons: skillResult.Icons);
+        }
+
+        var updatedChat = await chats.TouchAsync(chat.Id, message, persistenceToken) ?? chat;
+        var context = await estimator.EstimateAsync(updatedChat.Id, message, cancellationToken, selectedConversation: conversationContext);
+        return Results.Ok(new ChatResponse(
+            skillResult.Message,
+            [],
+            incomplete,
+            completion?.FinishReason,
+            Icons: skillResult.Icons,
+            Mermaid: skillResult.Mermaid,
+            ChatId: updatedChat.Id,
+            Context: context,
+            Truncation: truncation,
+            Completion: completion is null ? null : CompletionMetadata.From(completion),
+            SelfLearningSkillId: skillResult.SkillId,
+            WasNewlyLearnedSkill: skillResult.WasNewlyLearned));
+    }
 
     private static async Task<IResult> CreateChatResponseAsync(
         OrchestrationResult result,
@@ -188,5 +342,25 @@ internal static class ChatMessageHandler
             result.Attachments,
             selection,
             CompletionMetadata.From(result)));
+    }
+
+    /// <summary>Stores icon work as host-owned lifecycle facts only; composition-plan/model text is never replayed.</summary>
+    private static InteractionProcessHistory? CreateIconHistoryProcess(IconGeneration? icons)
+    {
+        if (icons?.Variants is not { Count: >= 2 and <= 3 }) return null;
+        var completedAt = DateTimeOffset.UtcNow;
+        var stages = new[]
+        {
+            new InteractionProcessStage("decomposition", "Планирование", "complete"),
+            new InteractionProcessStage("response", "SVG-варианты", "complete")
+        };
+        var subtasks = icons.Variants.Select((variant, index) =>
+            new InteractionProcessSubtask($"icon-{index + 1}", $"SVG-вариант {index + 1}", "complete", "response")).ToArray();
+        var artifacts = icons.Variants.Select((variant, index) =>
+            new InteractionProcessArtifact($"icon-{index + 1}", "svg-variant", $"SVG-вариант {index + 1}", "available", "response"))
+            .Prepend(new InteractionProcessArtifact("decomposition", "decomposition", "Декомпозиция", "available", "decomposition"))
+            .ToArray();
+        return new InteractionProcessHistory("interaction-process/v1", "complete", stages,
+            new InteractionProcessCoverage(stages.Length, stages.Length, 0), artifacts, CompletedAt: completedAt, Subtasks: subtasks);
     }
 }

@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.outcome.prompt-skill-continuity
+kind: outcome
+area: conversation-runtime
+status: completed
+title: Preserve same-chat context through prompt skills and follow-ups
+summary: Prompt skills consume bounded caller-owned history; short continuations keep their topic and share the normal per-chat lane.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [chat, context, skills, sequencing]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/Features/Chats/ChatMessageEndpointMapping.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SelfLearningSkillService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ConversationFollowUpIntent.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ChatConversationContextBuilder.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/SelfLearningSkillTests.cs
+  - kind: test
+    ref: tests/integration/chat-context-api.py
+payload:
+  change: Resolve and admit the chat before skill planning, select bounded same-chat pairs, pass them to prompt execution and retain the lane through append or async handoff. Elliptical follow-ups bypass unrelated skill triggers. Stateless callers receive no transcript; old learning prefixes are removed only from model context.
+  result: 652 .NET tests passed with 23 opt-in skips; six controlled HTTP groups covered skill context, two-chat isolation, restart and ordering. Seven real local-model turns kept film/person topics separate and restored both after restart.
+  next_action: Preserve the current four-pair, 6000-character and model-window bounds. Every new UI model route must consume the selected same-chat snapshot under the chat lane; transcript persistence alone does not prove model context.

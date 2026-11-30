@@ -1,0 +1,25 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.explicit-skill-learning
+kind: outcome
+area: control-ui
+status: completed
+title: Keep one-off chat questions out of persistent skill creation
+summary: Only explicit leading learning commands create skills; matching skills remain reusable and provenance stays outside answer text.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [chat, skills, self-learning, routing]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SelfLearningSkillPlanner.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SelfLearningSkillExecutor.cs
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/SelfLearningSkillTests.cs
+  - kind: test
+    ref: tests/control-ui.test.cjs
+payload:
+  change: Removed automatic skill creation on ordinary no-match requests and host-added learning text. Only leading /learn, научись, создай навык or добавь навык commands authorize new prompt persistence; normal catalog reuse remains available.
+  result: Movie and arithmetic live requests left the catalog unchanged; explicit learning created a reusable haiku skill. 642 .NET tests passed with 23 opt-in skips; 39 UI tests passed, including empty-process suppression and partial/staged visibility.
+  next_action: Keep skill provenance in metadata and Settings. A prompt skill is a stored instruction, not updated model weights; no-match alone is not evidence that a new reusable skill is needed.

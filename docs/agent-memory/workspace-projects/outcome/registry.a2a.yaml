@@ -1,0 +1,13 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: workspace-projects
+kind: outcome
+objects:
+  - id: workspace-projects.outcome.registered-folders-and-chats
+    title: Add registered working folders and project-owned chats
+    status: completed
+    summary: Immutable roots and chat ownership scope local evidence, model budgets and external service bindings.
+    path: registered-folders-and-chats.a2a.yaml
+    tags: [projects, chats, isolation, context]
+    recorded: "2026-10-30"
+    updated: "2026-10-30"

@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: mcp-integration.outcome.atlas-project-activation
+kind: outcome
+area: mcp-integration
+status: completed
+title: Activate installed Atlas reads and natural project lookup
+summary: Exact project-name discovery and bounded code overview run through the installed Yuki profile with real read grants.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [mcp, atlas, activation, routing]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/McpWorkflowSelector.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/AtlasProjectReadWorkflow.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/RequestLanguage.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/AtlasProjectWorkflowTests.cs
+  - kind: document
+    ref: docs/mcp-workflows.md
+payload:
+  change: Natural explicit Code Atlas lookup resolves an exact project name through list_projects and reads representative snapshot-pinned code nodes. Missing/duplicate/partial catalogs fail explicitly. Kebab identifiers no longer outweigh Russian prose in language selection.
+  result: Real local MCP/model lookup found historic-portfolio with catalog/search receipts and code file sources. Installed Atlas target uses only list_projects, search_nodes and describe_node with application-computed pins; BCS entries are preserved.
+  boundary: A project overview is captured navigation evidence, not a complete architecture audit or runtime qualification. Existing method/API recipes remain separate. No model/public endpoint creates grants.
+  next_action: Qualify the installed profile independently of isolated tests. A compiled workflow or generic stdio transport does not prove a service is configured or granted in that profile.

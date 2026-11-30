@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.safe-process-history-and-icon-downloads
+kind: outcome
+area: control-ui
+status: completed
+title: Persist safe process history and original SVG icon downloads
+summary: Chat history replays host-owned process stages and normalized SVG icons; PNG remains browser-generated.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, history, process, svg, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/History/InteractionHistoryStore.cs
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs
+payload:
+  change: Added a nullable host-normalized interaction-process/v1 and normalized SVG icon payload to chat history.
+  measurement: Focused process and history tests passed; solution build completed without warnings.
+  result: History exposes stages, subtasks, and artifacts without model reasoning; original SVG downloads and PNG is created in the browser.
+  next_action: Preserve the format boundary when adding future process artifacts.

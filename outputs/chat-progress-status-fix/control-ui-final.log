@@ -1,0 +1,43 @@
+✔ direct answers remove the empty process row while real stages and partial results stay visible (1912.126ms)
+✔ route identity, title, main focus and native modified link gesture (128.788792ms)
+✔ optional visit history cannot stop chat initialization: corrupt (92.828833ms)
+✔ optional visit history cannot stop chat initialization: denyStorage (68.464333ms)
+✔ a slow previous session cannot replace the selected session transcript (165.649333ms)
+✔ failed submit restores the draft and builder validation identifies its own field (157.264916ms)
+✔ a failed request never overwrites a newer draft typed while waiting (99.312125ms)
+✔ a delayed send for session A cannot append its reply inside selected session B (181.682167ms)
+✔ mobile sessions use one native disclosure and remain reachable after a desktop resize (67.841583ms)
+✔ advanced chat help is collapsed by default and relevant icon options reveal without resetting controls (69.032292ms)
+✔ author display layouts never reveal a controller-hidden setup banner (390.010333ms)
+✔ keyboard and native submit cannot bypass the shared composer busy state across sessions (235.842792ms)
+✔ chat search filters rows without changing the selected conversation (91.206167ms)
+✔ offline model disables send while keeping a writable draft (63.314417ms)
+✔ runtime status uses a single request and resumes when the window becomes visible (104.326667ms)
+✔ model download progress renders the first determinate zero (74.021917ms)
+✔ compact context summary retains exact estimate and uncertainty in its disclosure (104.35725ms)
+✔ unknown and critical input estimates remain explicit after the compact presentation change (187.09375ms)
+✔ external Send button submits the existing chat form exactly once (121.248583ms)
+✔ pending model work stays a compact disclosure and does not conceal the user question (139.587417ms)
+✔ accepted asynchronous run delivers its final answer into the owning progress row once (129.229542ms)
+✔ stream: a complete stage waits for the enclosing run before fetching its answer (165.228792ms)
+✔ stream: a partial stage waits for the enclosing run before fetching its answer (146.025625ms)
+✔ poll: a complete stage waits for the enclosing run before fetching its answer (110.223541ms)
+✔ poll: a partial stage waits for the enclosing run before fetching its answer (105.586875ms)
+✔ restored completed run reloads persisted answer without duplication or retained pending key (96.729292ms)
+✔ unavailable async artifact reports failure once without an invented answer (100.616375ms)
+✔ Refresh race preserves one answer and current receipt: 0-1 (269.678375ms)
+✔ Refresh race preserves one answer and current receipt: 1-0 (268.24275ms)
+✔ Refresh race ignores late terminal progress from a detached observer without losing the key (218.939ms)
+✔ late async admission survives Refresh before admission (156.938708ms)
+✔ late async admission survives switch away and return (203.26475ms)
+✔ late direct answer reconciles only its current chat: refresh (181.091417ms)
+✔ late direct answer reconciles only its current chat: switch-away (224.750542ms)
+✔ late direct answer reconciles only its current chat: switch-back (222.083541ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7843.137917

@@ -1,0 +1,8 @@
+Test run for /private/tmp/yuki-chat-fix-20261130/tests/SmallYuki.Mcp.Tests/bin/Debug/net10.0/SmallYuki.Mcp.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.23]     SmallYuki.Mcp.Tests.ModelSelectionTests.Switching_round_trip_and_corrupt_target_preserve_previous_model [FAIL]
+
+Failed!  - Failed:     1, Passed:   730, Skipped:    24, Total:   755, Duration: 49 s - SmallYuki.Mcp.Tests.dll (net10.0)

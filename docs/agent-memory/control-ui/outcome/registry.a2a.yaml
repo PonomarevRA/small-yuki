@@ -11,3 +11,107 @@ objects:
     tags: [branding, browser, macos, logo]
     recorded: "2026-08-10"
     updated: "2026-08-10"
+  - id: control-ui.outcome.safe-markdown-rendering
+    title: Render assistant Markdown through safe DOM nodes
+    status: completed
+    summary: Assistant responses render a small Markdown subset without interpreting model-supplied HTML.
+    path: safe-markdown-rendering.a2a.yaml
+    tags: [chat, markdown, dom, safety]
+    recorded: "2026-08-22"
+    updated: "2026-08-22"
+  - id: control-ui.outcome.svg-icon-mini-skill
+    title: Generate host-owned SVG icon previews from explicit chat commands
+    status: completed
+    summary: Explicit icon commands yield two or three safe previews using bounded local style profiles without storing raw SVG or model output.
+    path: svg-icon-mini-skill.a2a.yaml
+    tags: [chat, svg, preview, settings, safety]
+    recorded: "2026-08-23"
+    updated: "2026-08-23"
+  - id: control-ui.outcome.composed-svg-icons
+    title: Generate raw SVG variants and verify them with the standalone model
+    status: completed
+    summary: Icon generation requests one raw SVG per variant, accepts the standard SVG namespace, and has opt-in Docker live checks.
+    path: composed-svg-icons.a2a.yaml
+    tags: [chat, svg, docker, testing, safety]
+    recorded: "2026-08-23"
+    updated: "2026-08-23"
+  - id: control-ui.outcome.self-learning-skills
+    title: Self-learning skill catalog with settings view and live verification
+    status: completed
+    summary: Yuki selects or creates prompt-only self-learning skills stored outside the app bundle, exposes them in Settings, and reuses them on later requests.
+    path: self-learning-skills.a2a.yaml
+    tags: [chat, skills, settings, self-learning, docker, safety]
+    recorded: "2026-08-23"
+    updated: "2026-08-23"
+  - id: control-ui.outcome.safe-process-history-and-icon-downloads
+    title: Persist safe process history and original SVG icon downloads
+    status: completed
+    summary: Chat history replays host-owned process stages and normalized SVG icons; PNG remains browser-generated.
+    path: safe-process-history-and-icon-downloads.a2a.yaml
+    tags: [chat, history, process, svg, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.bounded-mermaid-repair
+    title: Repair Mermaid diagrams before returning them to Control
+    status: completed
+    summary: Mermaid candidates need a critic score above 85 after bounded repairs; exhaustion returns a safe flowchart.
+    path: bounded-mermaid-repair.a2a.yaml
+    tags: [chat, mermaid, validation, retry, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.mermaid-flowchart-subset
+    title: Reject Mermaid flowchart directives that the bundled renderer cannot render
+    status: completed
+    summary: Mermaid responses are restricted to a dependable flowchart subset so unsupported label directives are repaired or replaced before reaching Control.
+    path: mermaid-flowchart-subset.a2a.yaml
+    tags: [chat, mermaid, validation, rendering, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.primitive-icon-template-autonomy
+    title: Use labelled host templates for primitive icon autonomy
+    status: completed
+    summary: Exact primitive icon aliases use verified local SVG templates; generic model output remains strict and fail-closed.
+    path: primitive-icon-template-autonomy.a2a.yaml
+    tags: [chat, icon, svg, templates, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.simple-task-autonomy
+    title: Keep simple icon and Mermaid requests useful under bounded local checks
+    status: completed
+    summary: Exact fish aliases use safe host SVG templates, while structurally safe Mermaid flowcharts remain available when the text critic is inconclusive.
+    path: simple-task-autonomy.a2a.yaml
+    tags: [chat, icon, mermaid, templates, fallback, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.resilient-icon-availability
+    title: Preserve safe icon output when strict source review is inconclusive
+    status: completed
+    summary: The icon pipeline recovers SVG embedded in model wrappers and retains structurally safe model variants with an explicit lower-assurance label.
+    path: resilient-icon-availability.a2a.yaml
+    tags: [chat, icon, svg, validation, fallback, safety]
+    recorded: "2026-08-24"
+    updated: "2026-08-24"
+  - id: control-ui.outcome.native-floating-shell
+    title: Add native macOS shell with floating mini chat and draggable dot
+    status: completed
+    summary: AppKit full/compact/dot modes reuse one WebView and own one Control host; verified bundle replacement preserves user data.
+    path: native-floating-shell.a2a.yaml
+    tags: [macos, native, compact, lifecycle, installation]
+    recorded: "2026-10-30"
+    updated: "2026-10-31"
+  - id: control-ui.outcome.redesigned-app-icon
+    title: Redesign the Small Yuki chihuahua app icon
+    status: completed
+    summary: A compact sculpted chihuahua PNG master supplies native ICNS and browser assets; legacy SVG is historical.
+    path: redesigned-app-icon.a2a.yaml
+    tags: [branding, macos, logo, assets]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"
+  - id: control-ui.outcome.explicit-skill-learning
+    title: Keep one-off chat questions out of persistent skill creation
+    status: completed
+    summary: Explicit commands authorize new skills; reuse remains available, and answers omit internal learning labels and empty process cards.
+    path: explicit-skill-learning.a2a.yaml
+    tags: [chat, skills, self-learning, routing]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"

@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.primitive-icon-template-autonomy
+kind: outcome
+area: control-ui
+status: completed
+title: Use labelled host templates for primitive icon autonomy
+summary: Exact primitive icon aliases use verified local SVG templates; generic model output remains strict and fail-closed.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, icon, svg, templates, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/HostIconTemplateCatalog.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/IconGenerationService.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LiveIconGenerationDockerTests.cs
+payload:
+  change: Added exact host SVG templates for lighthouse, compass, and gear aliases plus persisted template provenance.
+  measurement: Focused icon, history, and UI tests passed; the strict live model path was observed to fall back for a compound subject.
+  result: Primitive icon requests avoid mixed model objects without claiming vision or critic validation for templates.
+  next_action: Add a template only after a bounded, explicit subject decision; do not broaden matching heuristically.

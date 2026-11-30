@@ -308,6 +308,19 @@ public sealed class ReviewDiffChecklistMcpTransportTests
         Assert.DoesNotContain(modelResponse, resultJson, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Registered_stdio_tool_returns_safe_model_unavailable_result_when_loopback_endpoint_is_refused()
+    {
+        var port = FindUnusedLoopbackPort();
+        var resultJson = await RunReviewThroughStdioAsync($"http://127.0.0.1:{port}/v1/", "review-model-unavailable-transport-test");
+        var toolOutput = ReadToolOutput(resultJson);
+
+        Assert.Equal("ModelUnavailable", toolOutput.GetProperty("escalationCode").GetString());
+        Assert.Equal("Локальная модель недоступна или не ответила в установленный срок.", toolOutput.GetProperty("escalationReason").GetString());
+        Assert.DoesNotContain("Worker.cs", toolOutput.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("await Enqueue(command);", toolOutput.GetRawText(), StringComparison.Ordinal);
+    }
+
     private static async Task<string> RunReviewThroughStdioAsync(string llamaBaseUrl, string projectId)
     {
         var repository = FindRepositoryRoot();
@@ -442,5 +455,12 @@ public sealed class ReviewDiffChecklistMcpTransportTests
         }
 
         throw new DirectoryNotFoundException("Small Yuki repository root was not found.");
+    }
+
+    private static int FindUnusedLoopbackPort()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 }

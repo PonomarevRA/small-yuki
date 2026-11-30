@@ -56,7 +56,7 @@ public sealed class ApprovedMcpClientContractTests
         using var legacy = JsonDocument.Parse(result.ResultJson);
 #pragma warning restore CS0618
         Assert.True(legacy.RootElement.GetProperty("truncated").GetBoolean());
-        Assert.NotEmpty(legacy.RootElement.GetProperty("preview").GetString());
+        Assert.False(string.IsNullOrEmpty(legacy.RootElement.GetProperty("preview").GetString()));
     }
 
     [Theory]
@@ -73,6 +73,17 @@ public sealed class ApprovedMcpClientContractTests
         Assert.Equal("invalid_result", result.Reason);
         Assert.Equal(JsonValueKind.Array, result.Content.ValueKind);
         Assert.Equal(0, result.Content.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Unicode_text_is_not_artificially_truncated_by_json_escaping()
+    {
+        await using var harness = await McpFixtureHarness.CreateAsync("unicode");
+        var result = await harness.CallAsync("read");
+        Assert.Equal("completed", result.Reason);
+        Assert.False(result.IsTruncated);
+        Assert.Equal(20_000, result.Content[0].GetProperty("text").GetString()!.Length);
+        Assert.StartsWith("я", result.Content[0].GetProperty("text").GetString());
     }
 
     [Fact]
@@ -119,6 +130,10 @@ public sealed class ApprovedMcpClientContractTests
                       ;;
                     oversized)
                       payload=$(head -c 100100 /dev/zero | tr '\000' x)
+                      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"%s"}]}}\n' "$id" "$payload"
+                      ;;
+                    unicode)
+                      payload=$(awk 'BEGIN { for (i=0;i<20000;i++) printf "я" }')
                       printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"%s"}]}}\n' "$id" "$payload"
                       ;;
                     missing-content)

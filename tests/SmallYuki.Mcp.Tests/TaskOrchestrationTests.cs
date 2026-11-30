@@ -246,7 +246,7 @@ public sealed class TaskOrchestrationTests
                 requestBodies.Add(await request.Content!.ReadAsStringAsync());
                 return ++calls == 1
                     ? Response(firstPart, "length")
-                    : Response("Вторая часть", "stop");
+                    : Response("\n\nВторая часть", "stop");
             }))
             {
                 BaseAddress = new Uri("http://127.0.0.1:8081/v1/")
@@ -500,7 +500,9 @@ public sealed class TaskOrchestrationTests
             var call = 0;
             using var http = new HttpClient(new StubHandler(async request =>
             {
-                requests.Add(ModelData(await request.Content!.ReadAsStringAsync()));
+                using var wire = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+                requests.Add(string.Join("\n", wire.RootElement.GetProperty("messages").EnumerateArray()
+                    .Select(message => message.GetProperty("content").GetString())));
                 return ++call == 1 ? Response("CURRENT_PARTIAL", "length") : Response("CURRENT_FINISH", "stop");
             })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
             var externalMcp = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
@@ -562,12 +564,15 @@ public sealed class TaskOrchestrationTests
     private static YukiOptions Options(string root) =>
         new("http://127.0.0.1:8081/v1/", "test", Path.Combine(root, "data"), "test", 30, root, 16);
 
+    /// <summary>Creates a valid synthetic wire response, preserving optional finish metadata and escaping text.</summary>
     private static HttpResponseMessage Response(string content, string? finishReason = null)
     {
-        var reasonField = finishReason is null ? string.Empty : $",\"finish_reason\":\"{finishReason}\"";
+        var choice = new Dictionary<string, object> { ["message"] = new { content } };
+        if (finishReason is not null) choice["finish_reason"] = finishReason;
+        var body = JsonSerializer.Serialize(new { choices = new[] { choice }, usage = new { } });
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent($"{{\"choices\":[{{\"message\":{{\"content\":\"{content}\"}}{reasonField}}}],\"usage\":{{}}}}", Encoding.UTF8, "application/json")
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
     }
 

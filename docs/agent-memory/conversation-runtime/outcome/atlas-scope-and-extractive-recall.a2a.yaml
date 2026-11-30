@@ -1,0 +1,27 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.outcome.atlas-scope-and-extractive-recall
+kind: outcome
+area: conversation-runtime
+status: completed
+title: Preserve confirmed Atlas scope and compact older same-chat turns
+summary: Atlas follow-ups retain confirmed navigation per chat; bounded older excerpts extend eight recent complete pairs within model reserves.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [chat, context, atlas, compaction]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/ConversationContextCompactor.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/McpWorkflowSelector.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/History/ChatSessionStore.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/ConversationMemoryTests.cs
+  - kind: test
+    ref: tests/integration/chat-context-api.py
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/ApprovedMcpClientManager.cs
+payload:
+  change: Persist only confirmed per-chat Atlas project/query metadata under the chat lane. Read actual Calculate entry points in query-named Formula/Calculator files before relying on a model picker. Replay up to eight recent complete pairs plus 1200 characters of labelled extractive older excerpts, subject to a 12000-character aggregate and configured model/output reserves. Derive excerpts from the latest 100 same-chat journal records without rewriting them. Installed stdio targets may start exactly beside their pinned executable.
+  result: Real historic-portfolio overview, MWR, example and date questions retained source scope; restart and cross-chat isolation passed. A real-model conversation recalled its opening name and control word after twelve exchanges and restart, including the background task route. Controlled HTTP tests verified exact excerpt delivery and an unchanged journal. Final full suite: 677 passed, 23 opt-in skipped.
+  next_action: Treat excerpts as lossy untrusted text, never tool grants or verified semantic memory. Preserve configured project priority and reset stale scope on an explicit failed project switch. Do not claim a larger physical model window or complete recall beyond the bounded journal sample.

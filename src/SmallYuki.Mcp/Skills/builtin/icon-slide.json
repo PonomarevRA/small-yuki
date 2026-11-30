@@ -1,0 +1,19 @@
+{
+  "schema_version": "openai-skill/v1",
+  "name": "icon-slide",
+  "description": "Generate slide copy, icon variants, and one composed slide SVG layout.",
+  "instructions": "The host composes slide copy, icon variants, and one safe SVG layout locally.",
+  "metadata": {
+    "title": "Presentation slide",
+    "kind": "slide",
+    "triggers": [
+      "/slide ",
+      "создай слайд",
+      "создать слайд",
+      "сделай слайд",
+      "сгенерируй слайд",
+      "create slide"
+    ],
+    "source": "builtin"
+  }
+}

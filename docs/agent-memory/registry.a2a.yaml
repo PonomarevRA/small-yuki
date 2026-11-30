@@ -1,6 +1,9 @@
 schema: agent-memory-root-registry/v1
 version: 1
 areas:
+  - id: workspace-projects
+    summary: Registered working folders, project-owned chats, source context and independent service bindings.
+    path: workspace-projects/registry.a2a.yaml
   - id: mcp-integration
     summary: Incoming and outgoing MCP boundaries and local-server trust rules.
     path: mcp-integration/registry.a2a.yaml
@@ -16,3 +19,6 @@ areas:
   - id: control-ui
     summary: Local control surface ownership, UI assets, and navigation behaviour.
     path: control-ui/registry.a2a.yaml
+  - id: wellbeing
+    summary: Explicit non-clinical wellbeing discussions and compact local artifacts.
+    path: wellbeing/registry.a2a.yaml

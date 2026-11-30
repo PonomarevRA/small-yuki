@@ -1,0 +1,35 @@
+// Exercise authored project controls against the isolated API fixture and retain viewport evidence.
+const {chromium}=require('playwright');const fs=require('fs'),assert=require('assert');
+const base=process.argv[2];if(!base)throw new Error('Pass the isolated API fixture artifact directory.');const fixture=JSON.parse(fs.readFileSync(base+'/runtime-fixture.json','utf8'));
+(async()=>{const browser=await chromium.launch({headless:true,...(process.env.SMALL_YUKI_BROWSER_EXECUTABLE?{executablePath:process.env.SMALL_YUKI_BROWSER_EXECUTABLE}:{})});const errors=[];
+try{const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('pageerror',e=>errors.push(e.message));
+await page.goto(fixture.url+'/?view=projects');await page.locator('#workspace-project-list .project-card').filter({hasText:'Alpha'}).getByRole('button',{name:'Открыть чаты'}).click();
+await page.waitForFunction(id=>document.getElementById('workspace-project-picker').value===id,fixture.alpha);
+await page.locator('#chat-session-list').filter({hasText:'Alpha first'}).waitFor();
+assert.equal(await page.locator('#chat-session-list').innerText().then(t=>t.includes('Bravo')),false);
+const before=await page.locator('#chat-messages .message.is-assistant').count();await page.locator('#chat-input').fill('Привет, что написано в README?');await page.locator('#send-message').click();
+await page.waitForFunction(n=>document.querySelectorAll('#chat-messages .message.is-assistant').length>n,before);
+await page.locator('#new-chat-session').click();await page.locator('#chat-session-list').filter({hasText:'Новый чат'}).waitFor();
+await page.locator('#workspace-project-picker').selectOption(fixture.bravo);await page.locator('#chat-session-list').filter({hasText:'Bravo first'}).waitFor();
+assert.equal(await page.locator('#chat-session-list').innerText().then(t=>t.includes('Alpha')),false);
+await page.locator('[data-route="projects"]').click();const alpha=page.locator('#workspace-project-list .project-card').filter({hasText:'Alpha'});await alpha.getByRole('button',{name:'Настройки'}).click();
+assert.equal(await page.locator('#workspace-project-root').getAttribute('readonly')!==null,true);await page.locator('#workspace-project-instructions').fill('UPDATED_PROJECT_RULE');await page.locator('#workspace-project-save').click();await page.getByText('Настройки проекта сохранены.',{exact:true}).waitFor();
+await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:base+'/projects-desktop.png',fullPage:false});
+await alpha.getByRole('button',{name:'Открыть чаты'}).click();await page.reload();await page.waitForFunction(id=>document.getElementById('workspace-project-picker').value===id,fixture.alpha);await page.locator('#chat-session-list').filter({hasText:'Alpha first'}).waitFor();
+assert.equal(await page.locator('#chat-session-list').innerText().then(t=>t.includes('Bravo')),false);
+await page.setViewportSize({width:390,height:844});await page.locator('[data-route="projects"]').click();await page.locator('#workspace-project-new').click();await page.locator('#workspace-project-form').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:base+'/projects-mobile.png',fullPage:true});
+// A restored draft belongs to its chat even when a different working project was visited.
+await page.setViewportSize({width:1280,height:900});await page.getByRole('link',{name:'Чат',exact:true}).click();
+await page.locator('#workspace-project-picker').selectOption(fixture.alpha);await page.locator('#chat-session-list').filter({hasText:'Alpha first'}).waitFor();
+await page.locator('#chat-input').fill('UNSENT_ALPHA');await page.locator('#workspace-project-picker').selectOption(fixture.bravo);await page.locator('#chat-session-list').filter({hasText:'Bravo first'}).waitFor();
+assert.equal(await page.locator('#chat-input').inputValue(),'');await page.locator('#workspace-project-picker').selectOption(fixture.alpha);await page.locator('#chat-session-list').filter({hasText:'Alpha first'}).waitFor();assert.equal(await page.locator('#chat-input').inputValue(),'UNSENT_ALPHA');
+await page.locator('[data-route="projects"]').click();await page.locator('#workspace-project-search').fill('Bravo');assert.equal(await page.locator('#workspace-project-list .project-card').count(),1);await page.locator('#workspace-project-search').fill('');
+await page.locator('#workspace-project-new').click();await page.locator('#workspace-project-name').fill('KEEP_MY_EDIT');
+page.once('dialog',dialog=>dialog.dismiss());await page.locator('#workspace-project-close').click();assert.equal(await page.locator('#workspace-project-name').inputValue(),'KEEP_MY_EDIT');assert.equal(await page.locator('#workspace-project-form').isVisible(),true);
+page.once('dialog',dialog=>dialog.accept());await page.locator('#workspace-project-close').click();assert.equal(await page.locator('#workspace-project-form').isVisible(),false);
+await page.locator('#workspace-project-new').focus();await page.keyboard.press('Enter');await page.locator('#workspace-project-name').waitFor();assert.equal(await page.locator('#workspace-project-name').evaluate(el=>el===document.activeElement),true);
+await page.setViewportSize({width:390,height:844});await page.addStyleTag({content:':root{font-size:200%}'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:base+'/projects-mobile-200.png',fullPage:true});
+await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
+assert.deepEqual(errors,[]);fs.writeFileSync(base+'/browser-check.json',JSON.stringify({passed:true,actualControlApi:true,projectChatFilter:true,createChat:true,preferences:true,selectionRestore:true,draftRestoredAndIsolated:true,search:true,dirtyFormRecovery:true,keyboardOpen:true,text200NoOverflow:true,reducedMotionPreference:true,widths:[1280,390],noHorizontalOverflow:true,pageErrors:errors},null,2));console.log('PASS: actual Control API + headless project UI, settings, chats and restored selection.');
+}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

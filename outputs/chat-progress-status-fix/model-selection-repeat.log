@@ -1,0 +1,23 @@
+Build started 30.11.2026 14:09:36.
+Test run for /private/tmp/yuki-chat-fix-20261130/tests/SmallYuki.Mcp.Tests/bin/Debug/net10.0/SmallYuki.Mcp.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.04]   Discovering: SmallYuki.Mcp.Tests
+[xUnit.net 00:00:00.10]   Discovered:  SmallYuki.Mcp.Tests
+[xUnit.net 00:00:00.11]   Starting:    SmallYuki.Mcp.Tests
+[xUnit.net 00:00:00.32]   Finished:    SmallYuki.Mcp.Tests
+  Passed SmallYuki.Mcp.Tests.ModelSelectionTests.Switching_round_trip_and_corrupt_target_preserve_previous_model [188 ms]
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 0,5827 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.88

@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.native-floating-shell
+kind: outcome
+area: control-ui
+status: completed
+title: Add native macOS shell with floating mini chat and draggable dot
+summary: AppKit full/compact/dot modes reuse one WebView; owned Control lifetime and verified bundle replacement preserve user data.
+recorded: "2026-10-30"
+updated: "2026-10-31"
+tags: [macos, native, compact, lifecycle, installation]
+sources:
+  - kind: code
+    ref: desktop/macos/DesktopShell.swift
+  - kind: code
+    ref: desktop/macos/DesktopRuntime.swift
+  - kind: test
+    ref: tests/native/NativeShellTests.swift
+  - kind: test
+    ref: tests/native/RuntimeLifecycleTests.swift
+  - kind: document
+    ref: docs/macos-install-and-update.md
+payload:
+  change: Added genuine AppKit window/menu/toolbar, floating mini chat, accessible draggable dot, per-mode geometry and own-origin null-only presentation bridge. AG sidebar assets, stable origin and a wrapping conversation layout support offline drafting.
+  measurement: Own-window fixtures verified state/drafts, native controls, separator geometry, floating levels and recovery; SIGTERM-ignoring child drain measured about 6.03 seconds with independent process retained.
+  result: Debug regression 633 passed with 23 opt-in skips; native presentation and lifecycle fixtures passed. Self-contained signed local delivery keeps model/MCP/operator data outside the app bundle.
+  next_action: Preserve one WebView and owned Process lifetime; qualify pointer gestures, VoiceOver, multi-display and fullscreen interactions manually before broader platform claims.

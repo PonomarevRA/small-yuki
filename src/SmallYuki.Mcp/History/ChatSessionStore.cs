@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace SmallYuki.Mcp;
 
 /// <summary>
-/// Stores the small metadata index for normal UI chats outside the app bundle. Conversation bodies stay in the
+/// Stores the metadata index for UI chats and optional working-project ownership outside the app bundle. Conversation bodies stay in the
 /// existing bounded history log so deleting a chat can target only its <c>chat</c> records.
 /// </summary>
 public sealed class ChatSessionStore(YukiOptions options)
@@ -21,15 +21,16 @@ public sealed class ChatSessionStore(YukiOptions options)
         return sessions.OrderByDescending(session => session.UpdatedAt).ToArray();
     }
 
-    /// <summary>Creates a new empty normal chat without touching projects, LanceDB, or model history.</summary>
-    public async Task<LocalChatSession> CreateAsync(string? title, CancellationToken cancellationToken)
+    /// <summary>Creates an empty chat, optionally associated with a host-validated project ID; it never changes project metadata or model history.</summary>
+    public async Task<LocalChatSession> CreateAsync(string? title, CancellationToken cancellationToken, string? projectId = null)
     {
+        if (projectId is not null) WorkspaceProjectCatalog.RequireId(projectId);
         await _gate.WaitAsync(cancellationToken);
         try
         {
             var sessions = await ReadNoLockAsync(cancellationToken);
             var now = DateTimeOffset.UtcNow;
-            var session = new LocalChatSession(Guid.NewGuid().ToString("N"), NormalizeTitle(title), now, now);
+            var session = new LocalChatSession(Guid.NewGuid().ToString("N"), NormalizeTitle(title), now, now, projectId);
             sessions.Add(session);
             await SaveNoLockAsync(sessions, cancellationToken);
             return session;
@@ -49,8 +50,9 @@ public sealed class ChatSessionStore(YukiOptions options)
         return found ?? (normalized == LegacyChatId ? CreateLegacySession() : null);
     }
 
-    /// <summary>Updates title and activity after a successful normal-chat request.</summary>
-    public async Task<LocalChatSession?> TouchAsync(string chatId, string? firstMessage, CancellationToken cancellationToken)
+    /// <summary>Updates title/activity and confirmed MCP navigation. An ordinary turn keeps the project but clears the active source query; explicit replacement may clear all scope.</summary>
+    public async Task<LocalChatSession?> TouchAsync(string chatId, string? firstMessage, CancellationToken cancellationToken,
+        McpWorkflowScope? mcpScope = null, bool replaceMcpScope = false)
     {
         var normalized = RequireId(chatId);
         if (normalized == LegacyChatId)
@@ -72,7 +74,10 @@ public sealed class ChatSessionStore(YukiOptions options)
             var title = current.Title == "Новый чат" && !string.IsNullOrWhiteSpace(firstMessage)
                 ? NormalizeTitle(firstMessage)
                 : current.Title;
-            var updated = current with { Title = title, UpdatedAt = DateTimeOffset.UtcNow };
+            var scope = current.McpScope;
+            if (replaceMcpScope) scope = mcpScope;
+            else if (scope?.Query is not null) scope = scope with { Query = null, Kind = "atlas-project" };
+            var updated = current with { Title = title, UpdatedAt = DateTimeOffset.UtcNow, McpScope = scope };
             sessions[index] = updated;
             await SaveNoLockAsync(sessions, cancellationToken);
             return updated;

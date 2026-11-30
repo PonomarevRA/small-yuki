@@ -1,0 +1,7 @@
+schema: agent-memory-area-registry/v1
+version: 1
+area: wellbeing
+kinds:
+  - kind: outcome
+    summary: Delivered wellbeing boundaries, storage, and validation.
+    path: outcome/registry.a2a.yaml

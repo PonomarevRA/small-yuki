@@ -17,6 +17,8 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
     private readonly ChatConversationContextBuilder _conversation;
     private readonly ChatSessionStore _chats;
     private readonly ChatContextBudgetEstimator _estimator;
+    private readonly InteractionHistoryStore _history;
+    private readonly LocalPolicyStore _policy;
 
     public StructuredCoverageTaskRunExecutor(
         TaskRunRegistry runs,
@@ -24,6 +26,8 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
         ChatConversationContextBuilder conversation,
         ChatSessionStore chats,
         ChatContextBudgetEstimator estimator,
+        InteractionHistoryStore history,
+        LocalPolicyStore policy,
         YukiOptions options)
     {
         _queue = Channel.CreateBounded<QueuedRun>(new BoundedChannelOptions(options.QueueLimit)
@@ -41,6 +45,8 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
         _conversation = conversation;
         _chats = chats;
         _estimator = estimator;
+        _history = history;
+        _policy = policy;
     }
 
     /// <summary>
@@ -95,7 +101,7 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
                 queued.Message,
                 queued.Plan,
                 stoppingToken,
-                "chat",
+                "internal-chat",
                 queued.ChatId,
                 context,
                 progress => PublishUnitProgress(queued.RunId, progress));
@@ -109,6 +115,12 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
             }
 
             var estimated = await _estimator.EstimateAsync(chat.Id, queued.Message, stoppingToken, selectedConversation: context);
+            if ((await _policy.GetAsync(stoppingToken)).IsEnabled(YukiCapability.HistoryWrite))
+            {
+                await _history.AppendAsync("chat", queued.Message, result.FinalAnswer, stoppingToken, result.IsTruncated, queued.ChatId,
+                    result.IsTruncated ? ResponseTruncation.ForCoverageIncomplete(coverage.Completed, coverage.Planned) : null,
+                    result.Attachments, CreateHistoryProcess(plan, coverage, result.CompletionStatus));
+            }
             var artifact = new TaskRunChatArtifact(
                 result.FinalAnswer,
                 [], // Work-plan progress is the task-run timeline; do not expose virtual model roles as agents.
@@ -142,6 +154,14 @@ public sealed class StructuredCoverageTaskRunExecutor : BackgroundService
 
     private static TaskRunCoverage EmptyCoverage(StructuredCoveragePlan plan) =>
         new(plan.Units.Count, 0, plan.Units.Count, true);
+
+    private static InteractionProcessHistory CreateHistoryProcess(IReadOnlyList<WorkPlanUnit> plan, TaskRunCoverage coverage, CompletionStatus completion) =>
+        new("interaction-process/v1", completion == CompletionStatus.Complete ? "complete" : "partial",
+            plan.Select(unit => new InteractionProcessStage(unit.Id, unit.Title, unit.Status)).ToArray(),
+            new InteractionProcessCoverage(coverage.Planned, coverage.Completed, coverage.Omitted),
+            plan.Where(unit => unit.Status == "complete").Select(unit => new InteractionProcessArtifact($"{unit.Id}-result", "stage-result", unit.Title, "available", unit.Id)).ToArray(),
+            CompletedAt: DateTimeOffset.UtcNow,
+            Subtasks: plan.Select(unit => new InteractionProcessSubtask(unit.Id, unit.Title, unit.Status, unit.Id)).ToArray());
 
     private void PublishUnitProgress(string runId, StructuredCoverageProgress progress)
     {

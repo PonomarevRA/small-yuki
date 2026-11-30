@@ -1,0 +1,20 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.mermaid-flowchart-subset
+kind: outcome
+area: control-ui
+status: completed
+title: Reject Mermaid flowchart directives that the bundled renderer cannot render
+summary: Mermaid responses are restricted to a dependable flowchart subset so unsupported label directives are repaired or replaced before reaching Control.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, mermaid, validation, rendering, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/MermaidDiagramControl.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/MermaidMiniSkillTests.cs
+payload:
+  change: The server now accepts only flowchart or graph output with simple nodes, arrows and edge labels; it rejects unsupported directives such as `label` before the critic and uses the bounded repair/fallback path.
+  measurement: Focused Mermaid and Markdown tests passed 15/15; solution build and diff check passed.
+  result: The live failure pattern `label A "Клиент"` cannot be emitted to the browser as a diagram source.
+  next_action: Use a real browser runner for visual bundled-Mermaid smoke coverage when one is available; Node-only loading of the browser bundle is not a substitute.

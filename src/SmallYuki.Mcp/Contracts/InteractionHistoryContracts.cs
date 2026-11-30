@@ -16,7 +16,33 @@ public sealed record InteractionHistoryEntry(
     int OutputCharacters = 0,
     string? ChatId = null,
     ResponseTruncation? OutputTruncation = null,
-    IReadOnlyList<ChatAttachment>? Attachments = null);
+    IReadOnlyList<ChatAttachment>? Attachments = null,
+    InteractionProcessHistory? Process = null,
+    InteractionHistoryIconGeneration? Icons = null);
+
+/// <summary>
+/// Replay-safe, content-free record of a completed local process. It deliberately contains neither a run
+/// capability nor prompts, model output, virtual-role text, filesystem names, or hidden reasoning.
+/// </summary>
+public sealed record InteractionProcessHistory(
+    string FormatId,
+    string Status,
+    IReadOnlyList<InteractionProcessStage> Stages,
+    InteractionProcessCoverage Coverage,
+    IReadOnlyList<InteractionProcessArtifact> Artifacts,
+    DateTimeOffset? StartedAt = null,
+    DateTimeOffset? CompletedAt = null,
+    IReadOnlyList<InteractionProcessSubtask>? Subtasks = null);
+
+public sealed record InteractionProcessStage(string Id, string Label, string Status);
+public sealed record InteractionProcessCoverage(int Planned, int Completed, int Omitted);
+public sealed record InteractionProcessArtifact(string Id, string Kind, string Label, string Status, string? StageId = null);
+/// <summary>Host-owned subtask accounting; it has no prompt, request body, or model text.</summary>
+public sealed record InteractionProcessSubtask(string Id, string Label, string Status, string StageId);
+
+/// <summary>Persisted icon source is normalized SVG only. PNG is intentionally absent and is generated locally on download.</summary>
+public sealed record InteractionHistoryIconGeneration(IReadOnlyList<InteractionHistoryIconVariant> Variants, string ProfileId);
+public sealed record InteractionHistoryIconVariant(string Id, string Title, string Svg, int? QualityScore = null, string? QualityNote = null, string? Provenance = null);
 
 /// <summary>Explicit reason why a visible response is incomplete; it never promises that a recoverable source exists.</summary>
 public sealed record ResponseTruncation(
@@ -71,17 +97,19 @@ public sealed record ChatAttachmentPreview(
     int OriginalCharacters,
     bool IsTruncated);
 
-/// <summary>Locally persisted metadata for one normal UI conversation. Project conversations are stored separately.</summary>
+/// <summary>Locally persisted UI conversation with optional immutable working-project ownership. Legacy static-app discussions stay separate.</summary>
 public sealed record LocalChatSession(
     string Id,
     string Title,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? ProjectId = null,
+    McpWorkflowScope? McpScope = null);
 
 /// <summary>
 /// Conservative, deterministic context-window estimate. Token values are estimates, not tokenizer telemetry.
 /// Stored conversation size is shown separately from the small host-selected subset that normal Control chat may
-/// send to llama.cpp; project, MCP, ACP, and scenario histories are never selected here.
+/// send to llama.cpp; other chats, legacy static-app discussions and MCP/ACP operation histories are excluded.
 /// </summary>
 public sealed record ChatContextBudget(
     int ContextWindowTokens,
@@ -102,4 +130,6 @@ public sealed record ChatContextBudget(
     string Notice,
     int SelectedConversationCharacters = 0,
     int SelectedConversationTurns = 0,
-    ChatConversationContextOmission? ConversationOmission = null);
+    ChatConversationContextOmission? ConversationOmission = null,
+    int CompactedConversationCharacters = 0,
+    int CompactedConversationTurns = 0);

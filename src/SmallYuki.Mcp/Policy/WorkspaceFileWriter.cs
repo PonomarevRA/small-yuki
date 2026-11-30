@@ -13,6 +13,21 @@ public sealed class WorkspaceFileWriter(YukiOptions options, LocalPolicyStore po
     /// <summary>Canonical workspace root used for the same confinement checks as writes.</summary>
     internal string WorkspaceRoot => _workspaceRoot;
 
+    /// <summary>
+    /// Resolves an existing or future preview target through the same containment and ancestor-link rules as writing.
+    /// </summary>
+    /// <param name="path">Relative workspace path; VCS, environment, traversal and linked paths are rejected.</param>
+    /// <returns>Checked absolute target; does not create directories or grant read/write policy.</returns>
+    internal string ResolvePreviewPath(string path)
+    {
+        EnsureWorkspaceIsNotLinked();
+        var relative = ValidateRelativePath(path);
+        var fullPath = Path.GetFullPath(Path.Combine(_workspaceRoot, relative));
+        RejectSymbolicLinks(relative, fullPath);
+        if (Directory.Exists(fullPath)) throw new InvalidOperationException("Preview target is an existing directory.");
+        return fullPath;
+    }
+
     /// <summary>Validates the complete batch before creating directories or modifying any target file.</summary>
     public async Task<WorkspaceFileApplyResult> ApplyAsync(WorkspaceFileBatch batch, CancellationToken cancellationToken)
         => await ApplyAsync(batch, null, cancellationToken);
@@ -219,9 +234,17 @@ public sealed class WorkspaceFileWriter(YukiOptions options, LocalPolicyStore po
             Path.GetDirectoryName(targetPath) ?? throw new InvalidOperationException("Target file has no parent directory."),
             $".small-yuki-write-{Guid.NewGuid():N}.tmp");
 
-    private static string? CurrentHash(string fullPath) => File.Exists(fullPath)
-        ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPath))).ToLowerInvariant()
-        : null;
+    /// <summary>
+    /// Hashes one current target with bounded buffer memory instead of allocating an arbitrarily grown file.
+    /// </summary>
+    /// <param name="fullPath">Already validated absolute workspace target.</param>
+    /// <returns>Current SHA-256, or null when the target is absent.</returns>
+    private static string? CurrentHash(string fullPath)
+    {
+        if (!File.Exists(fullPath)) return null;
+        using var stream = File.OpenRead(fullPath);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
 
     private sealed record PreparedWorkspaceFile(string RelativePath, string FullPath, string Content, int ByteCount, bool Existed);
 }

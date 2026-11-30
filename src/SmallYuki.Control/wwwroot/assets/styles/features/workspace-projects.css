@@ -1,0 +1,31 @@
+/* Working folders reuse host controls and colors; source authority remains in the server catalog. */
+.workspace-project-scope { display:grid; gap:.45rem; margin:.8rem 0; }
+.workspace-project-scope select { width:100%; min-width:0; font:inherit; padding:.55rem; border:1px solid var(--line); border-radius:.5rem; background:var(--surface); color:var(--ink); }
+.workspace-scope-note { font-size:.8rem; overflow-wrap:anywhere; margin:.5rem 0; color:var(--muted); }
+.workspace-project-section { margin-bottom:2rem; }
+.workspace-project-section > p { max-width:48rem; line-height:1.5; }
+.workspace-project-filters { display:flex; gap:1.25rem; align-items:end; margin-block:1.5rem .5rem; }
+.workspace-project-filters > label:first-child { display:grid; gap:.45rem; flex:1; min-width:0; }
+.workspace-project-filters input[type="search"] { width:100%; min-width:0; min-height:44px; padding:.65rem .8rem; border:1px solid var(--line); border-radius:.5rem; background:var(--surface); color:var(--ink); font:inherit; }
+.workspace-archive-filter { display:flex; align-items:center; gap:.5rem; min-height:44px; }
+.workspace-project-form { display:grid; grid-template-columns:minmax(0,1fr); gap:1.25rem; margin-top:1.75rem; padding:1.5rem; border:1px solid var(--line); border-radius:.75rem; background:var(--surface); }
+.workspace-project-form h3 { margin:0; }
+.workspace-project-form .workspace-wide { grid-column:1/-1; }
+.workspace-project-form input,.workspace-project-form textarea { width:100%; min-width:0; }
+.workspace-project-form :is(input,textarea), .workspace-project-filters input[type="search"], .workspace-project-scope select { border-color:var(--control-line); }
+.workspace-project-form input[readonly] { background:var(--canvas); }
+.workspace-project-form details label { display:block; margin-top:.75rem; }
+.workspace-project-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:0; }
+.workspace-root { overflow-wrap:anywhere; line-height:1.5; color:var(--muted); font-size:.875rem; }
+.workspace-project-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:1rem; list-style:none; padding:0; }
+.workspace-project-list .project-card { display:flex; flex-direction:column; box-shadow:none; padding:1.25rem; min-width:0; }
+.workspace-project-list .project-card > strong { overflow-wrap:anywhere; }
+.workspace-project-list .project-card .workspace-project-actions { margin-top:auto; padding-top:.75rem; }
+.workspace-project-list .is-current-project { border-color:var(--accent); }
+.workspace-project-list [aria-label] { scroll-margin-top:6rem; }
+#workspace-project-list-status,#workspace-project-feedback { font-size:.875rem; min-height:1.25rem; }
+@media(max-width:760px) {
+ .workspace-project-filters { align-items:stretch; flex-direction:column; gap:.5rem; }
+ .workspace-project-form { padding:1rem; }
+ .workspace-project-actions .button { flex:1 1 auto; }
+}

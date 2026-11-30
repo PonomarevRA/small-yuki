@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.svg-icon-mini-skill
+kind: outcome
+area: control-ui
+status: completed
+title: Generate host-owned SVG icon previews from explicit chat commands
+summary: Explicit icon commands yield two or three safe previews using bounded local style profiles without storing raw SVG or model output.
+recorded: "2026-08-23"
+updated: "2026-08-23"
+tags: [chat, svg, preview, settings, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/IconGenerationService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/IconMiniSkillTests.cs
+payload:
+  change: Added explicit slash-command icon generation, data-URI preview cards, and revisioned editable style profiles.
+  measurement: Focused icon tests and Control build pass.
+  result: The model can select only fixed primitive concepts; host renders the SVG and the browser never inserts SVG markup.
+  next_action: Add explicit export only through a separately approved file-download design if users need it.

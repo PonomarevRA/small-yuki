@@ -17,7 +17,9 @@ public sealed record SimpleAppProposal(
     string Summary,
     IReadOnlyList<SimpleAppPlannedFile> Files,
     IReadOnlyList<string> Warnings,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    string? WorkspaceProjectId = null,
+    string? WorkspaceRoot = null);
 
 /// <summary>Explicit confirmation required to consume and apply a prepared proposal.</summary>
 public sealed record SimpleAppApplyRequest(string? ProposalId, bool Approved);

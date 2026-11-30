@@ -235,7 +235,7 @@ public sealed class PriorityAdmissionAndTimeoutTests
             Assert.Null(compact.Full);
             Assert.True(compact.Compact.IsTruncated);
             Assert.Equal("stage-timeout", compact.Compact.FinishReason);
-            Assert.DoesNotContain("completed-first-part", JsonSerializer.Serialize(compact), StringComparison.Ordinal);
+            Assert.Equal("completed-first-part", compact.Compact.FinalAnswer);
             Assert.Equal(["Scope", "Worker (simple)", "Worker (simple): continuation 1"], compact.Compact.PhaseSummaries.Select(phase => phase.Role));
 
             calls = 0;
@@ -279,6 +279,48 @@ public sealed class PriorityAdmissionAndTimeoutTests
 
     private static HttpClient Client(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) =>
         new(new StubHandler(handler)) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+
+    /// <summary>Completed answer parts survive a later continuation timeout and retain interrupted metadata.</summary>
+    [Fact]
+    public async Task Continuation_timeout_preserves_already_generated_answer()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var calls = 0;
+            using var http = Client((_, token) => ++calls == 1
+                ? Task.FromResult(Response("Saved answer section", "length")) : NeverCompletes(token));
+            var result = await CreateService(root, http, 1).RunAsync("Составь короткое письмо клиенту", CancellationToken.None);
+            Assert.Equal("Saved answer section", result.FinalAnswer);
+            Assert.True(result.IsTruncated);
+            Assert.Equal(CompletionStatus.Interrupted, result.CompletionStatus);
+            Assert.Equal("interrupted", CompletionMetadata.From(result).Status);
+            Assert.Equal(2, calls);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A long answer continues past the old three-continuation ceiling and returns the complete assembly.</summary>
+    [Fact]
+    public async Task Long_answer_is_assembled_until_the_model_finishes()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var calls = 0;
+            using var http = Client((_, _) =>
+            {
+                calls++;
+                return Task.FromResult(Response("Section " + calls, calls < 6 ? "length" : "stop"));
+            });
+            var result = await CreateService(root, http, 30).RunAsync("Составь короткое письмо клиенту", CancellationToken.None);
+            Assert.False(result.IsTruncated);
+            Assert.Equal(CompletionStatus.Complete, result.CompletionStatus);
+            Assert.Equal(6, calls);
+            for (var part = 1; part <= 6; part++) Assert.Contains("Section " + part, result.FinalAnswer);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 
     private static TaskOrchestrationService CreateService(string root, HttpClient http, int timeoutSeconds)
     {

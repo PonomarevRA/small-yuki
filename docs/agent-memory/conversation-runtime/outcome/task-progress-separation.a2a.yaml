@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.outcome.task-progress-separation
+kind: outcome
+area: conversation-runtime
+status: completed
+title: Keep task lifecycle separate from stage completion
+summary: Stage completion cannot finish the enclosing chat run; terminal run events retain their status even when newer than the snapshot.
+recorded: "2026-11-30"
+updated: "2026-11-30"
+tags: [chat, progress, lifecycle, sse, replay]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/TaskRunProgressProjection.cs
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/TaskRunProgressProjectionTests.cs
+  - kind: test
+    ref: tests/control-ui.test.cjs
+  - kind: document
+    ref: outputs/chat-progress-status-fix/report.md
+payload:
+  change: Progress deltas expose stage status independently from task status. Stage events use the enclosing snapshot status; explicit run lifecycle events preserve their event status to survive snapshot/events read races. UI ignores stage-only top-level statuses from older hosts and fetches the final artifact only after a run transition or terminal snapshot.
+  measurement: 77 UI tests passed; final focused lifecycle checks passed 18/18. Final full .NET run had 730 passed, 24 skipped and one existing model-switch test failure; its isolated repeat passed. Independent review passed after the stale-snapshot race fix.
+  result: The signed installed bundle matches the tested source/build. A live request stays running after completed stages instead of reading an unavailable result. No topic-specific answers, new API or model/MCP configuration changes were introduced.
+  next_action: Preserve distinct task and stage states on SSE, polling and replay. Keep terminal events newer than their snapshot observable, and retain refresh/chat ownership checks around final artifact delivery. Full-suite model-switch stability remains a separate concern.

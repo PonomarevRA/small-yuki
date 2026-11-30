@@ -1,0 +1,7 @@
+schema: agent-memory-area-registry/v1
+version: 1
+area: workspace-projects
+kinds:
+  - kind: outcome
+    summary: Delivered working-project behavior and its validation boundaries.
+    path: outcome/registry.a2a.yaml

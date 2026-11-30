@@ -6,6 +6,13 @@ public sealed class LocalFileReader(YukiOptions options, LocalPolicyStore policy
 {
     private readonly string _workspaceRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.WorkspaceRoot));
 
+    /// <summary>
+    /// Reads a bounded UTF-8 file after policy, containment and link checks; concurrent growth cannot bypass the byte limit.
+    /// </summary>
+    /// <param name="relativePath">Nonempty relative path within the configured root; linked paths are rejected.</param>
+    /// <param name="cancellationToken">Cancels policy admission and the bounded disk read.</param>
+    /// <returns>Original relative name, decoded text and captured byte count.</returns>
+    /// <exception cref="InvalidOperationException">The file is outside the root, linked, oversized, binary or grows during capture.</exception>
     public async Task<LocalFileContent> ReadAsync(string relativePath, CancellationToken cancellationToken)
     {
         await policy.EnsureEnabledAsync(YukiCapability.FileRead, cancellationToken);
@@ -28,12 +35,17 @@ public sealed class LocalFileReader(YukiOptions options, LocalPolicyStore policy
             throw new FileNotFoundException("Local file was not found.", relativePath);
         }
 
-        if (file.Length > TextLimits.FileReadMaximumBytes)
+        await using var stream = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        if (stream.Length > TextLimits.FileReadMaximumBytes)
         {
             throw new InvalidOperationException($"File exceeds the {TextLimits.FileReadMaximumBytes:N0}-byte read limit.");
         }
 
-        var bytes = await File.ReadAllBytesAsync(candidate, cancellationToken);
+        var bytes = new byte[checked((int)stream.Length)];
+        await stream.ReadExactlyAsync(bytes, cancellationToken);
+        var growthProbe = new byte[1];
+        if (await stream.ReadAsync(growthProbe, cancellationToken) != 0)
+            throw new InvalidOperationException("File changed during bounded reading. Read it again.");
         if (bytes.Contains((byte)0))
         {
             throw new InvalidOperationException("Binary files are not supported by the local reader.");

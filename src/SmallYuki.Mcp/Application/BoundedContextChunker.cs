@@ -110,6 +110,8 @@ public static class BoundedContextChunker
             if (char.IsWhiteSpace(text[index])) return index - offset + 1;
         }
 
+        // Keep a supplementary character intact when no natural or whitespace boundary is available.
+        if (char.IsHighSurrogate(text[offset + proposedLength - 1])) return proposedLength - 1;
         return proposedLength;
     }
 

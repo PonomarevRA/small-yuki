@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SmallYuki.Mcp\SmallYuki.Mcp.csproj" />
+    <ProjectReference Include="..\SmallYuki.Observability\SmallYuki.Observability.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -9,5 +10,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\models\model-manifest.json" Link="models\model-manifest.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\models\model-catalog.json" Link="models\model-catalog.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>

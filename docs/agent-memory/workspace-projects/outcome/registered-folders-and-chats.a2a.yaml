@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: workspace-projects.outcome.registered-folders-and-chats
+kind: outcome
+area: workspace-projects
+status: completed
+title: Add registered working folders and project-owned chats
+summary: Immutable roots and chat ownership scope local evidence, model budgets and external service bindings.
+recorded: "2026-10-30"
+updated: "2026-10-30"
+tags: [projects, chats, isolation, context]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Projects/WorkspaceProjectChatService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Projects/WorkspaceProjectPromptBudget.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/WorkspaceProjectTests.cs
+  - kind: test
+    ref: tests/integration/workspace-projects-api.py
+  - kind: document
+    ref: docs/workspace-projects.md
+payload:
+  change: Registers existing canonical roots separately from generated apps. Chats have immutable ProjectId, own history and bounded root AGENTS/source evidence; per-stage budgets retain the question and snapshot before generated artifacts.
+  measurement: Full source regression passed 626 with 22 opt-in skips. UI passed 24; real Control and headless browser checked scope, preferences, stale forms, delete race, restart and a 60004-character answer. Local Qwen3.5 4B answered distinct README fixtures 137 and 246.
+  result: Project selection, archive, service bindings and protected root-owned site plans are available in source. No physical model-window increase, arbitrary source edits, shell or Git worktrees. Installed bundle and independent critic qualification are separate.
+  next_action: Obtain a distinct critic for the current result; qualify installed activation separately. Extend file retrieval only with explicit evidence budgets and source isolation contracts.

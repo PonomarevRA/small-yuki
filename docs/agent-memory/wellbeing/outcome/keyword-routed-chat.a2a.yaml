@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: wellbeing.outcome.keyword-routed-chat
+kind: outcome
+area: wellbeing
+status: completed
+title: Route clear wellbeing wording from normal chat
+summary: Clear wellbeing phrases select a local role while work and ambiguous messages keep the normal route.
+recorded: "2026-08-22"
+updated: "2026-08-22"
+tags: [wellbeing, chat, routing, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/WellbeingConversationSelector.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Features/Chats/ChatMessageEndpointMapping.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/WellbeingConversationSelectorTests.cs
+payload:
+  change: Added deterministic keyword routing from normal chat to four non-clinical wellbeing roles.
+  measurement: Focused selector tests cover clear, work, and crisis wording.
+  result: Selected chat context is passed as data and no wellbeing artifact is created automatically.
+  next_action: Keep selector terms narrow and prioritize crisis markers before ordinary routes.

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Create a deterministic AppIcon.icns from the versioned SVG logo. The PNG
+# Create a deterministic AppIcon.icns from the versioned PNG or legacy SVG master. The PNG
 # intermediates live in a temporary directory and are never committed.
 if [[ "$#" -ne 2 ]]; then
-  echo "Usage: $0 <logo.svg> <AppIcon.icns>" >&2
+  echo "Usage: $0 <logo.png|logo.svg> <AppIcon.icns>" >&2
   exit 64
 fi
 
@@ -30,15 +30,18 @@ trap cleanup EXIT
 ICONSET="$TEMP_DIR/AppIcon.iconset"
 mkdir -p "$ICONSET" "$(dirname "$OUTPUT_ICON")"
 
-# Quick Look is the macOS-provided SVG renderer. Rasterise once at the largest
-# required size so every icon is based on the same source artwork.
-qlmanage -t -s 1024 -o "$TEMP_DIR" "$SOURCE_LOGO" >/dev/null
-THUMBNAIL="$TEMP_DIR/$(basename "$SOURCE_LOGO").png"
-if [[ ! -f "$THUMBNAIL" ]]; then
-  echo "Quick Look did not render the logo source: $SOURCE_LOGO" >&2
-  exit 70
+# The redesigned icon uses a raster master. SVG remains supported for historical callers.
+if [[ "$SOURCE_LOGO" == *.png ]]; then
+  sips -z 1024 1024 "$SOURCE_LOGO" --out "$TEMP_DIR/logo-1024.png" >/dev/null
+else
+  qlmanage -t -s 1024 -o "$TEMP_DIR" "$SOURCE_LOGO" >/dev/null
+  THUMBNAIL="$TEMP_DIR/$(basename "$SOURCE_LOGO").png"
+  if [[ ! -f "$THUMBNAIL" ]]; then
+    echo "Quick Look did not render the logo source: $SOURCE_LOGO" >&2
+    exit 70
+  fi
+  sips -z 1024 1024 "$THUMBNAIL" --out "$TEMP_DIR/logo-1024.png" >/dev/null
 fi
-sips -z 1024 1024 "$THUMBNAIL" --out "$TEMP_DIR/logo-1024.png" >/dev/null
 
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" "$TEMP_DIR/logo-1024.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null

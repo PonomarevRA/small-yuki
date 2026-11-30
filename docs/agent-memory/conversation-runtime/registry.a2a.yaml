@@ -5,3 +5,6 @@ kinds:
   - kind: decision
     summary: Persistence, language, and safe local context decisions for user conversations.
     path: decision/registry.a2a.yaml
+  - kind: outcome
+    summary: Confirmed conversation continuity and delivery results.
+    path: outcome/registry.a2a.yaml

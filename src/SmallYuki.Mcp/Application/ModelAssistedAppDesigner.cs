@@ -35,7 +35,7 @@ public sealed class ModelAssistedAppDesigner(IAppDesignModelCompleter model, Sim
             $"Product brief:\n{planner.Output}\n\nInterface draft:\n{interfaceDraft.Output}",
             cancellationToken);
 
-        var source = await model.CompleteAsync(
+        var source = await model.CompleteSourceAsync(
             """
             Generate a small original static web application from the supplied task and design brief.
             Return ONLY valid JSON, without Markdown or commentary, in this exact shape:
@@ -62,7 +62,7 @@ public sealed class ModelAssistedAppDesigner(IAppDesignModelCompleter model, Sim
         ArgumentNullException.ThrowIfNull(currentFiles);
         var task = TextLimits.Require(message, nameof(message), 4_000);
         var current = string.Join("\n\n", currentFiles.Select(file => $"--- {file.Path} ---\n{file.Content}"));
-        var source = await model.CompleteAsync(
+        var source = await model.CompleteSourceAsync(
             """
             Update the supplied local static web application according to the requested change.
             Return ONLY valid JSON, without Markdown or commentary, in this exact shape:

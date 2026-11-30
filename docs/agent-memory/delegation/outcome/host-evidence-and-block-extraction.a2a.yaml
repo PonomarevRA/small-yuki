@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.host-evidence-and-block-extraction
+kind: outcome
+area: delegation
+status: completed
+title: Host-owned evidence selection and bounded model work
+summary: Exact evidence IDs, sequential text blocks and model budgets strengthen local extraction; native prefill preserves complete answer parts and continuation spacing.
+recorded: "2026-10-30"
+updated: "2026-10-30"
+tags: [delegation, context, evidence, completion, model-profile]
+sources:
+  - kind: document
+    ref: docs/local-model-environment.md
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/MiniAssistantLiveQualityTests.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/PriorityAdmissionAndTimeoutTests.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/BoundedExtractionService.cs
+payload:
+  change: The host resolves model-selected IDs to source text, decomposes natural text into bounded independent extraction jobs and derives mini budgets from model settings.
+  measurement: Real local corpus passed 9/9 twice; final .NET suite passed 592 with 9 unrelated opt-in skips; MCP stdio smoke passed.
+  result: Source-level increment is validated. Thinking defaults on for declared capable models; long-answer continuation allowance increased and saved text survives timeout. Installed deployment and independent review remain unqualified.
+  next_action: Qualify each replacement model, then implement durable supervisor ownership and ACP recovery before automatic Codex takeover.

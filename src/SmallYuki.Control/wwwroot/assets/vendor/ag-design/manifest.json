@@ -1,0 +1,63 @@
+{
+  "package": "@ag-design/components",
+  "version": "0.30.2",
+  "tarballSha256": "c2fd07011ca4707e80bf0eb952d2fcd9377f4c610744e4f11c420f539c4683a3",
+  "exports": [
+    "createSidebarController",
+    "bindNavigation",
+    "createButtonIcon"
+  ],
+  "assets": [
+    {
+      "file": "sidebar.js",
+      "sha256": "1bc6fc68e0f8cc475410575b3beed9399b7780bc6d1dfb7e315600b875007e17"
+    }
+  ],
+  "componentId": "sidebar",
+  "componentVersion": "0.11.0",
+  "catalogRevision": "b5d679fe13d4e1d0b9e549be2b00123939c1c773e25d02303be0f08524350585",
+  "qualification": "Consumer source/native fixtures only; library/manual AT qualification remains pending. No usage counter increment claimed.",
+  "grids": {
+    "shellColumns": [
+      56,
+      264
+    ],
+    "sidebarWidth": 320,
+    "spacingStep": 4,
+    "spacingTokens": [
+      4,
+      8,
+      12,
+      16,
+      24,
+      32
+    ],
+    "chatRowHeight": 36,
+    "railTarget": 40
+  },
+  "packageScope": "The base package version/tarball and assets describe sidebar.js only; sourceDescriptors have independent provenance.",
+  "sourceDescriptors": [
+    {
+      "id": "loading-indicator-offline",
+      "componentId": "loading-indicator",
+      "componentVersion": "0.26.0",
+      "export": "createLoadingIndicator",
+      "origin": "exact offline source snapshot with a CSS subset; not the base sidebar tarball",
+      "assets": [
+        {
+          "file": "loading-indicator.js",
+          "sha256": "e3a6923442014245c2c564ddd4d0b1ab42117038e0f1315c96f086e044164df3"
+        },
+        {
+          "file": "skeleton.js",
+          "sha256": "795f51f574d4abe1982e9085d296b84d6915538ef9cf11348e78ffda4ba2c4b9"
+        },
+        {
+          "file": "loading-indicator.css",
+          "sha256": "1281d88823fc8467c63d2c93d0f6d3a4f3b71e36f8bec7243614d24d4d5b3487"
+        }
+      ],
+      "qualification": "Executed component lifecycle and host behavior checks; remote DS registration, full manual AT and native certification unknown. No usage counter claimed."
+    }
+  ]
+}

@@ -358,10 +358,6 @@ internal static class ReviewDiffChecklist
         Confidence = Math.Min(first.Confidence, next.Confidence)
     };
 
-    private static bool ExactObject(JsonElement element, params string[] names) => element.ValueKind == JsonValueKind.Object &&
-        element.EnumerateObject().Count() == names.Length && element.EnumerateObject().All(property => names.Contains(property.Name, StringComparer.Ordinal)) &&
-        names.All(name => element.TryGetProperty(name, out _));
-
     private static bool Text(JsonElement value, int maximum) => value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) && value.GetString()!.Length <= maximum;
     private static bool PositiveInt(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number > 0;
     private static bool IsUsableSnippet(DelegationSnippet item) => !string.IsNullOrWhiteSpace(item.Source) && !string.IsNullOrWhiteSpace(item.Content) &&

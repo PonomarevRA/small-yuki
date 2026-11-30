@@ -1,0 +1,8 @@
+/private/tmp/yuki-chat-fix-20261130/tests/SmallYuki.Mcp.Tests/LocalRuntimeTests.cs(1326,35): warning CS8604: Possible null reference argument for parameter 'source' in 'ApprovedMcpServer Enumerable.Single<ApprovedMcpServer>(IEnumerable<ApprovedMcpServer> source)'. [/private/tmp/yuki-chat-fix-20261130/tests/SmallYuki.Mcp.Tests/SmallYuki.Mcp.Tests.csproj]
+Test run for /private/tmp/yuki-chat-fix-20261130/tests/SmallYuki.Mcp.Tests/bin/Debug/net10.0/SmallYuki.Mcp.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    18, Skipped:     0, Total:    18, Duration: 30 ms - SmallYuki.Mcp.Tests.dll (net10.0)

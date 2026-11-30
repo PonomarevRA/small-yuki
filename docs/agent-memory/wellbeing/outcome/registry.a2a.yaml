@@ -1,0 +1,29 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: wellbeing
+kind: outcome
+objects:
+  - id: wellbeing.outcome.consent-gated-local-artifacts
+    title: Consent-gated non-clinical wellbeing discussions and artifacts
+    status: completed
+    summary: MCP wellbeing modes gate consent and crisis markers before model or storage; artifacts use a separate LanceDB table.
+    path: consent-gated-local-artifacts.a2a.yaml
+    tags: [wellbeing, consent, safety, lancedb]
+    recorded: "2026-08-22"
+    updated: "2026-08-22"
+  - id: wellbeing.outcome.small-talk-role
+    title: Add a bounded light-conversation wellbeing role
+    status: completed
+    summary: The consented wellbeing tool now offers a small-talk mode with the same safety gate.
+    path: small-talk-role.a2a.yaml
+    tags: [wellbeing, smalltalk, consent, safety]
+    recorded: "2026-08-22"
+    updated: "2026-08-22"
+  - id: wellbeing.outcome.keyword-routed-chat
+    title: Route clear wellbeing wording from normal chat
+    status: completed
+    summary: Clear wellbeing phrases select a local role while work and ambiguous messages keep the normal route.
+    path: keyword-routed-chat.a2a.yaml
+    tags: [wellbeing, chat, routing, safety]
+    recorded: "2026-08-22"
+    updated: "2026-08-22"

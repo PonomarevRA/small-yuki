@@ -63,6 +63,16 @@ public sealed class CompletionAssemblerTests
         Assert.False(result.ContinuationLimitReached);
     }
 
+    /// <summary>Native continuation preserves a split word and the following whitespace exactly.</summary>
+    [Fact]
+    public void Native_prefill_parts_join_without_invented_separators()
+    {
+        var result = CompletionAssembler.Assemble([Length("непредвид"), Stop("енная ситуация.\nКонец.")],
+            1, 32, appendVerbatim: true);
+        Assert.Equal("непредвиденная ситуация.\nКонец.", result.Content);
+        Assert.Equal(CompletionStatus.Complete, result.Status);
+    }
+
     private static LlamaResult Length(string content) => new(content, new Usage(null, null, null), true, "length");
     private static LlamaResult Stop(string content) => new(content, new Usage(null, null, null), false, "stop");
 }

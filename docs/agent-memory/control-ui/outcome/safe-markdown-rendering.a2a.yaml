@@ -1,0 +1,20 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.safe-markdown-rendering
+kind: outcome
+area: control-ui
+status: completed
+title: Render assistant Markdown through safe DOM nodes
+summary: Assistant responses render a small Markdown subset without interpreting model-supplied HTML.
+recorded: "2026-08-22"
+updated: "2026-08-22"
+tags: [chat, markdown, dom, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/wwwroot/assets/app.js
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/MarkdownRenderingContractTests.cs
+payload:
+  change: Added DOM-only headings, lists, emphasis, code blocks, quotes, and safe HTTP(S) links for assistant messages.
+  measurement: Markdown UI contracts and syntax checks pass; installed app serves the renderer.
+  result: Model HTML remains text and cannot execute in the Control UI.
+  next_action: Extend only this allowlisted subset if users need more Markdown constructs.

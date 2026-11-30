@@ -43,7 +43,9 @@ public enum DelegationEscalationCode
     InputLimit,
     MissingExpectedContract,
     UnsafeRequest,
-    SchemaInvalid
+    SchemaInvalid,
+    /// <summary>The local loopback model endpoint did not accept or finish the bounded request.</summary>
+    ModelUnavailable
 }
 
 /// <summary>Deterministic route selected before a local-model request is allowed.</summary>

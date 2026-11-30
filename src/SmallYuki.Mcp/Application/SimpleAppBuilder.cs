@@ -206,14 +206,24 @@ public sealed class SimpleAppBuilder(WorkspaceFileWriter fileWriter, LocalPolicy
             Diff(file.Path, targets[index].BeforeContent, file.Content))).ToArray();
 
     private IReadOnlyList<TargetState> CaptureTargets(WorkspaceFileBatch batch) => batch.Files!.Select(file => ReadTarget(file.Path)).ToArray();
+    /// <summary>
+    /// Captures bounded preview text and its hash from the same byte image after validating every ancestor.
+    /// </summary>
+    /// <param name="path">One fixed static-app target relative to this builder's workspace.</param>
+    /// <returns>Absent state or text/hash from one read; oversized or concurrently growing targets fail before a proposal is stored.</returns>
     private TargetState ReadTarget(string path)
     {
-        var fullPath = Path.GetFullPath(Path.Combine(_workspaceRoot, path));
-        if (!fullPath.StartsWith(_workspaceRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) || new FileInfo(fullPath).LinkTarget is not null)
-            throw new InvalidOperationException("Preview target is outside the workspace or a symbolic link.");
+        var fullPath = fileWriter.ResolvePreviewPath(path);
         if (!File.Exists(fullPath)) return new TargetState(path, null, null);
-        var content = File.ReadAllText(fullPath);
-        return new TargetState(path, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPath))).ToLowerInvariant(), content);
+        using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > TextLimits.FileReadMaximumBytes)
+            throw new InvalidOperationException("Existing app target exceeds the bounded preview read limit.");
+        var bytes = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new InvalidOperationException("App target changed during preview. Create the preview again.");
+        using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var content = reader.ReadToEnd();
+        return new TargetState(path, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), content);
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     private static string Diff(string path, string? before, string after)

@@ -7,6 +7,8 @@ public sealed class SchemaMicroSkillExecutorTests
 {
     public static TheoryData<string, string> ValidResponses => new()
     {
+        { "summary", "{\"summary\":\"Bounded factual summary\"}" },
+        { "extract", "[{\"value\":\"Save document\",\"evidence\":\"Save is mentioned in supplied evidence\",\"confidence\":\"high\"}]" },
         { "classify_issue", "{\"category\":\"bug\",\"severity\":\"high\",\"summary\":\"Save fails\",\"nextAction\":\"Inspect validation\"}" },
         { "extract_acceptance_criteria", "{\"criteria\":[{\"id\":\"AC-1\",\"text\":\"Save is available\",\"verification\":\"Click Save\"}]}" },
         { "make_test_matrix", "{\"tests\":[{\"id\":\"T-1\",\"scenario\":\"Save document\",\"given\":\"A draft\",\"when\":\"Save is clicked\",\"then\":\"The draft persists\",\"priority\":\"P0\"}]}" },
@@ -72,6 +74,29 @@ public sealed class SchemaMicroSkillExecutorTests
         Assert.Equal(1, model.CallCount);
     }
 
+    [Fact]
+    public async Task Unavailable_local_model_returns_safe_structured_result_without_a_retry()
+    {
+        var model = new ThrowingCompleter(new HttpRequestException("PRIVATE_MODEL_ENDPOINT_FAILURE"));
+        var executor = new SchemaMicroSkillExecutor(model);
+        var request = new SchemaMicroSkillRequest(
+            new DelegationTaskCard("summary", "Produce summary", "CALLER_PROMPT_SENTINEL", "JSON"),
+            [new DelegationSnippet("private-source", 1, 1, "CALLER_SOURCE_SENTINEL")]);
+
+        var result = await executor.ExecuteAsync(request, CancellationToken.None);
+
+        Assert.False(result.IsCompleted);
+        Assert.Null(result.Output);
+        Assert.Empty(result.Evidence);
+        Assert.Equal(DelegationEscalationCode.ModelUnavailable, result.EscalationCode);
+        Assert.Equal("Локальная модель недоступна или не ответила в установленный срок.", result.EscalationReason);
+        Assert.Equal(1, model.CallCount);
+        var wire = System.Text.Json.JsonSerializer.Serialize(result);
+        Assert.DoesNotContain("PRIVATE_MODEL_ENDPOINT_FAILURE", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain("CALLER_PROMPT_SENTINEL", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain("CALLER_SOURCE_SENTINEL", wire, StringComparison.Ordinal);
+    }
+
     private static SchemaMicroSkillRequest Request(string kind) => new(
         new DelegationTaskCard(kind, "Produce a bounded result", "A supplied issue description", "The fixed JSON schema"),
         [new DelegationSnippet("caller-owned evidence", 10, 12, "Only this evidence is available.")]);
@@ -88,6 +113,17 @@ public sealed class SchemaMicroSkillExecutorTests
             LastData = userData;
             LastMaxTokens = maxTokens;
             return Task.FromResult(new LlamaResult(content, new Usage(null, null, null), truncated, truncated ? "length" : "stop"));
+        }
+    }
+
+    private sealed class ThrowingCompleter(Exception exception) : ILocalModelCompleter
+    {
+        public int CallCount { get; private set; }
+
+        public Task<LlamaResult> CompleteAsync(string systemInstruction, string userData, int maxTokens, CancellationToken cancellationToken)
+        {
+            CallCount++;
+            return Task.FromException<LlamaResult>(exception);
         }
     }
 }

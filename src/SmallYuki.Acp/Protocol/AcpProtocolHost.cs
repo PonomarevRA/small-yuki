@@ -81,10 +81,12 @@ internal sealed class AcpProtocolHost(YukiToolService service, TextReader input,
         }
 
         var answer = await service.OrchestrateTaskAsync(AcpPromptText.Extract(parameters), cancellationToken);
+        var responseText = answer.FinalAnswer;
+        if (answer.IsTruncated) responseText += "\n\n" + CompletionMetadata.From(answer).Message;
         await WriteNotificationAsync("session/update", new
         {
             sessionId,
-            update = new { sessionUpdate = "agent_message_chunk", content = new { type = "text", text = answer.FinalAnswer } }
+            update = new { sessionUpdate = "agent_message_chunk", content = new { type = "text", text = responseText } }
         });
         await WriteResponseAsync(id, new { stopReason = "end_turn" });
     }

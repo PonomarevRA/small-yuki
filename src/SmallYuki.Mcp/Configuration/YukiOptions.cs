@@ -13,7 +13,11 @@ public sealed record YukiOptions(
     int MaximumResponseContinuations = YukiOptions.DefaultMaximumResponseContinuations,
     bool PrivateMetricsEnabled = false,
     string ModelProfile = "small",
-    bool ReviewJsonSchemaConstraintEnabled = false)
+    bool ReviewJsonSchemaConstraintEnabled = false,
+    bool SupportsThinking = false,
+    bool? EnableThinking = null,
+    bool McpJsonSchemaConstraintEnabled = false,
+    bool ExactPromptBudgetEnabled = false)
 {
     /// <summary>
     /// Default llama.cpp context size. It matches the bundled launch scripts and the measured local-runtime
@@ -23,8 +27,14 @@ public sealed record YukiOptions(
     /// <summary>Per-call output budget for a final answer. It is intentionally independent from short planning phases.</summary>
     public const int DefaultFinalResponseTokens = 2_048;
     /// <summary>Maximum extra calls used only when llama-server reports that a final answer hit its output limit.</summary>
-    public const int DefaultMaximumResponseContinuations = 3;
+    public const int DefaultMaximumResponseContinuations = 32;
 
+    /// <summary>
+    /// Captures model, context, continuation and capability settings for this host process.
+    /// Thinking is enabled by default only when support is explicitly declared; changing a model requires a host restart.
+    /// </summary>
+    /// <returns>Validated loopback/workspace settings with bounded operational budgets.</returns>
+    /// <exception cref="InvalidOperationException">Endpoint, workspace or model-profile settings are unsupported.</exception>
     public static YukiOptions FromEnvironment()
     {
         var llamaBaseUrl = Environment.GetEnvironmentVariable("SMALL_YUKI_LLAMA_BASE_URL") ?? "http://127.0.0.1:8081/v1/";
@@ -54,12 +64,16 @@ public sealed record YukiOptions(
             int.TryParse(Environment.GetEnvironmentVariable("SMALL_YUKI_MAX_RESPONSE_TOKENS"), out var finalResponseTokens) && finalResponseTokens is >= 256 and <= 4_096
                 ? finalResponseTokens
                 : DefaultFinalResponseTokens,
-            int.TryParse(Environment.GetEnvironmentVariable("SMALL_YUKI_MAX_RESPONSE_CONTINUATIONS"), out var continuationCount) && continuationCount is >= 0 and <= 4
+            int.TryParse(Environment.GetEnvironmentVariable("SMALL_YUKI_MAX_RESPONSE_CONTINUATIONS"), out var continuationCount) && continuationCount is >= 0 and <= 128
                 ? continuationCount
                 : DefaultMaximumResponseContinuations,
             string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_PRIVATE_METRICS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase),
             ParseModelProfile(Environment.GetEnvironmentVariable("SMALL_YUKI_MODEL_PROFILE")),
-            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_REVIEW_JSON_SCHEMA_CONSTRAINT"), "true", StringComparison.OrdinalIgnoreCase));
+            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_REVIEW_JSON_SCHEMA_CONSTRAINT"), "true", StringComparison.OrdinalIgnoreCase),
+            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_MODEL_SUPPORTS_THINKING"), "true", StringComparison.OrdinalIgnoreCase),
+            bool.TryParse(Environment.GetEnvironmentVariable("SMALL_YUKI_ENABLE_THINKING"), out var thinking) ? thinking : null,
+            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_MCP_JSON_SCHEMA_CONSTRAINT"), "true", StringComparison.OrdinalIgnoreCase),
+            string.Equals(Environment.GetEnvironmentVariable("SMALL_YUKI_EXACT_PROMPT_BUDGET"), "true", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Validates the host-owned workspace before any component can enumerate or read its contents.</summary>

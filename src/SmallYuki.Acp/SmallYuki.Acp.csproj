@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SmallYuki.Mcp\SmallYuki.Mcp.csproj" />
+    <ProjectReference Include="..\SmallYuki.Observability\SmallYuki.Observability.csproj" />
   </ItemGroup>
 
   <ItemGroup>

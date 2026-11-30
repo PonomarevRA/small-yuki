@@ -120,3 +120,135 @@
 .behavior-rules-form>.form-actions {
  flex-wrap:wrap
 }
+.icon-profiles {
+ max-width:860px
+}
+.icon-profiles>p {
+ max-width:780px;
+ line-height:1.5
+}
+.icon-profiles-list {
+ display:grid;
+ gap:10px
+}
+.icon-profile-editor {
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr)) auto;
+ gap:9px;
+ align-items:end;
+ margin:0;
+ padding:12px;
+ border:1px solid var(--line);
+ border-radius:9px;
+ background:#fbfcff
+}
+.icon-profile-editor legend {
+ padding:0 4px;
+ color:var(--muted);
+ font-size:.8rem;
+ font-weight:720
+}
+.icon-profile-field {
+ display:grid;
+ gap:4px;
+ min-width:0;
+ color:var(--muted);
+ font-size:.76rem
+}
+.icon-profile-field input,.icon-profile-field select {
+ width:100%;
+ min-width:0;
+ padding:.54rem;
+ border:1px solid #cfd6e4;
+ border-radius:7px;
+ background:#fff;
+ color:var(--ink);
+ font:inherit
+}
+.icon-profile-field input:disabled,.icon-profile-field select:disabled {
+ opacity:.72;
+ color:var(--muted)
+}
+.icon-profile-rounded {
+ min-width:116px;
+ padding:7px 8px;
+ font-size:.78rem
+}
+@media (max-width:760px) {
+ .icon-profile-editor { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+.self-learning-skills {
+ max-width:860px
+}
+.self-learning-skills-list {
+ list-style:none;
+ margin:0;
+ padding:0;
+ display:grid;
+ gap:12px
+}
+.self-learning-skill-card {
+ border:1px solid var(--line);
+ border-radius:10px;
+ padding:14px 16px;
+ background:#fbfcff
+}
+.self-learning-skill-card.is-learned {
+ border-color:#c9e4ff;
+ background:#f7fbff
+}
+.self-learning-skill-card header {
+ display:flex;
+ justify-content:space-between;
+ gap:12px;
+ align-items:flex-start;
+ margin-bottom:8px
+}
+.self-learning-skill-card h3 {
+ margin:0;
+ font-size:1rem
+}
+.self-learning-skill-badge {
+ font-size:.75rem;
+ padding:2px 8px;
+ border-radius:999px;
+ background:#eef2f7;
+ color:#334155;
+ white-space:nowrap
+}
+.self-learning-skill-badge.is-learned {
+ background:#dbeafe;
+ color:#1d4ed8
+}
+.self-learning-skill-card p {
+ margin:0 0 8px;
+ color:var(--muted);
+ font-size:.9rem;
+ line-height:1.45
+}
+.self-learning-skill-triggers {
+ margin:0;
+ padding-left:18px;
+ color:var(--ink);
+ font-size:.85rem
+}
+.self-learning-skill-usage {
+ margin:0 0 8px;
+ color:var(--muted);
+ font-size:.82rem
+}
+.self-learning-skill-actions {
+ display:flex;
+ justify-content:flex-end;
+ margin-top:10px
+}
+
+/* A native single-choice field shares the existing settings geometry and wraps on narrow windows. */
+.model-selection { max-width:860px }
+.model-selection form { display:grid; gap:8px; max-width:560px }
+.model-selection label { font-weight:650 }
+.model-selection select { width:100%; min-width:0; min-height:44px; padding:10px 36px 10px 12px; border:1px solid var(--line); border-radius:8px; background-color:var(--surface,#fff); color:var(--ink); font:inherit }
+.model-selection select:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.model-selection p { overflow-wrap:anywhere; line-height:1.5 }
+.model-selection .form-actions { flex-wrap:wrap; margin-top:4px }
+.model-selection button { white-space:normal; min-height:44px }

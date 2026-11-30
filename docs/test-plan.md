@@ -30,3 +30,16 @@ For a clean persistence test, make a copy of `~/Library/Application Support/smal
 ## Known test boundary
 
 `llama-server` is a native model runtime. Unit tests use a local HTTP stub so that queue, file-boundary and history tests remain fast and deterministic. The benchmark script is the opt-in integration smoke test against the real locally running model.
+
+## Docker live checks for SVG icons
+
+`scripts/run-live-icon-e2e.sh` runs three opt-in end-to-end checks against an isolated `llama-server` Docker container. It mounts the existing standalone GGUF file read-only from `~/Library/Application Support/small-yuki/models/`; neither the script nor the tests download or copy a model. The container is labelled, created with `--rm`, and forcibly removed by the script trap even after a failed test.
+
+The llama.cpp server image is intentionally not pulled by a test run. Bootstrap it once, then run the checks:
+
+```bash
+docker pull ghcr.io/ggml-org/llama.cpp:server
+scripts/run-live-icon-e2e.sh
+```
+
+The checks assert only that generic icon requests produce the requested number of safe, renderable SVG data URIs. They contain no object-specific icon rules and do not use the standalone app's history or data directory.

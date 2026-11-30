@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.simple-task-autonomy
+kind: outcome
+area: control-ui
+status: completed
+title: Keep simple icon and Mermaid requests useful under bounded local checks
+summary: Exact fish aliases use safe host SVG templates, while structurally safe Mermaid flowcharts remain available when the text critic is inconclusive.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, icon, mermaid, templates, fallback, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/HostIconTemplateCatalog.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/MermaidDiagramService.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/IconMiniSkillTests.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/MermaidMiniSkillTests.cs
+payload:
+  change: Added exact fish aliases and two normalized host SVG templates; Mermaid now normalizes requests to the verified flowchart capability and treats source syntax as the hard safety gate while critic feedback remains bounded quality guidance.
+  measurement: Focused icon, Mermaid and Markdown tests passed, and the updated local Control returned built-in fish SVG variants plus a rendered-flowchart response for a live Mermaid request.
+  result: A literal request for `рыбки` does not depend on the local model; safe Mermaid sources are not discarded solely because a text-only critic is inconclusive.
+  next_action: Add only explicitly approved exact primitive aliases; do not turn the catalog into fuzzy intent matching.

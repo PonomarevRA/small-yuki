@@ -70,6 +70,18 @@ public sealed class TaskRunRegistry
         return false;
     }
 
+    /// <summary>
+    /// Waits until an admitted run has an event after <paramref name="after"/>. This gives the Control SSE route a
+    /// notification edge without polling the registry or retaining any request/model content in a subscriber.
+    /// </summary>
+    public async Task<bool> WaitForEventsAsync(string id, string? capabilityKey, long after, CancellationToken cancellationToken)
+    {
+        RemoveExpired();
+        if (!_runs.TryGetValue(id, out var entry) || !entry.Accepts(capabilityKey)) return false;
+        await entry.WaitForEventsAfterAsync(after, cancellationToken);
+        return true;
+    }
+
     /// <summary>Reads the final chat artifact only after the caller proves possession of the run capability.</summary>
     public bool TryGetResult(string id, string? capabilityKey, out TaskRunChatArtifact result)
     {
@@ -147,6 +159,7 @@ public sealed class TaskRunRegistry
     {
         private readonly object _gate = new();
         private readonly List<TaskRunEvent> _events = [];
+        private TaskCompletionSource<long>? _nextEvent;
         private IReadOnlyList<WorkPlanUnit> _plan;
         private TaskRunCoverage _coverage;
         private TaskRunChatArtifact? _result;
@@ -211,7 +224,7 @@ public sealed class TaskRunRegistry
         }
         public TaskRunSnapshot Snapshot()
         {
-            lock (_gate) return new(Id, _status, _plan.ToArray(), _events.ToArray(), _coverage, CreatedAt, UpdatedAt);
+            lock (_gate) return new(Id, _status, _plan.ToArray(), _events.ToArray(), _coverage, CreatedAt, UpdatedAt, _result is not null);
         }
         public IReadOnlyList<TaskRunEvent> EventsAfter(long after)
         {
@@ -234,6 +247,18 @@ public sealed class TaskRunRegistry
                 result = default!;
                 return false;
             }
+        }
+        public Task WaitForEventsAfterAsync(long after, CancellationToken cancellationToken)
+        {
+            Task wait;
+            lock (_gate)
+            {
+                if (_events.Count > 0 && _events[^1].Sequence > after) return Task.CompletedTask;
+                _nextEvent ??= new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+                wait = _nextEvent.Task;
+            }
+
+            return wait.WaitAsync(cancellationToken);
         }
         public void PartialIfNonTerminal(string kind)
         {
@@ -278,7 +303,12 @@ public sealed class TaskRunRegistry
             return updated;
         }
         private void Add(string kind) => Add(kind, _status.ToString().ToLowerInvariant(), null, null);
-        private void Add(string kind, string status, string? stageId, string? stageLabel) =>
+        private void Add(string kind, string status, string? stageId, string? stageLabel)
+        {
             _events.Add(new TaskRunEvent(++_sequence, DateTimeOffset.UtcNow, kind, status, stageId, stageLabel));
+            var next = _nextEvent;
+            _nextEvent = null;
+            next?.TrySetResult(_sequence);
+        }
     }
 }

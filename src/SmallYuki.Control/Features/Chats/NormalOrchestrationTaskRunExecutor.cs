@@ -16,6 +16,9 @@ public sealed class NormalOrchestrationTaskRunExecutor : BackgroundService
     private readonly ChatConversationContextBuilder _conversation;
     private readonly ChatSessionStore _chats;
     private readonly ChatContextBudgetEstimator _estimator;
+    private readonly InteractionHistoryStore _history;
+    private readonly LocalPolicyStore _policy;
+    private readonly WorkspaceProjectChatService? _projectChats;
 
     public NormalOrchestrationTaskRunExecutor(
         TaskRunRegistry runs,
@@ -23,13 +26,19 @@ public sealed class NormalOrchestrationTaskRunExecutor : BackgroundService
         ChatConversationContextBuilder conversation,
         ChatSessionStore chats,
         ChatContextBudgetEstimator estimator,
-        YukiOptions options)
+        InteractionHistoryStore history,
+        LocalPolicyStore policy,
+        YukiOptions options,
+        WorkspaceProjectChatService? projectChats = null)
     {
+        _projectChats = projectChats;
         _runs = runs;
         _orchestration = orchestration;
         _conversation = conversation;
         _chats = chats;
         _estimator = estimator;
+        _history = history;
+        _policy = policy;
         _queue = Channel.CreateBounded<QueuedRun>(new BoundedChannelOptions(Math.Max(1, options.QueueLimit))
         {
             SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait, AllowSynchronousContinuations = false
@@ -63,16 +72,32 @@ public sealed class NormalOrchestrationTaskRunExecutor : BackgroundService
         await base.StopAsync(cancellationToken);
     }
 
+    /// <summary>Uses the persisted chat owner to select the runtime and stores one durable result after the request-independent run.</summary>
     private async Task ExecuteOneAsync(QueuedRun queued, CancellationToken cancellationToken)
     {
         try
         {
             _runs.Running(queued.RunId);
             await using var lease = queued.Lease;
-            var context = await _conversation.BuildAsync(queued.ChatId, queued.Message, cancellationToken);
-            var result = await _orchestration.RunAsync(
-                queued.Message, cancellationToken, "chat", queued.ChatId, context,
-                progress => PublishProgress(queued.RunId, progress));
+            var owner = await _chats.FindAsync(queued.ChatId, cancellationToken);
+            if (owner is null) throw new KeyNotFoundException("The admitted chat no longer exists.");
+            OrchestrationResult result;
+            ChatContextBudget contextBudget;
+            WorkspaceProjectContextSummary? projectSummary = null;
+            if (owner.ProjectId is not null)
+            {
+                if (_projectChats is null) throw new InvalidOperationException("Project runtime is unavailable.");
+                var turn = await _projectChats.RunAsync(queued.ChatId, queued.Message, cancellationToken, persistHistory: false,
+                    progress: progress => PublishProgress(queued.RunId, progress));
+                result = turn.Result; contextBudget = turn.Budget; projectSummary = turn.Project;
+            }
+            else
+            {
+                var context = await _conversation.BuildAsync(queued.ChatId, queued.Message, cancellationToken);
+                result = await _orchestration.RunAsync(queued.Message, cancellationToken, "internal-chat", queued.ChatId, context,
+                    progress => PublishProgress(queued.RunId, progress));
+                contextBudget = await _estimator.EstimateAsync(queued.ChatId, queued.Message, cancellationToken, historyWillBeSent: true, selectedConversation: context);
+            }
             var chat = await _chats.TouchAsync(queued.ChatId, queued.Message, cancellationToken);
             if (chat is null)
             {
@@ -80,14 +105,19 @@ public sealed class NormalOrchestrationTaskRunExecutor : BackgroundService
                 return;
             }
 
-            var contextBudget = await _estimator.EstimateAsync(chat.Id, queued.Message, cancellationToken, historyWillBeSent: true, selectedConversation: context);
             var plan = PlanFor(result);
             var coverage = CoverageFor(plan);
+            if ((await _policy.GetAsync(cancellationToken)).IsEnabled(YukiCapability.HistoryWrite))
+            {
+                await _history.AppendAsync("chat", queued.Message, result.FinalAnswer, cancellationToken, result.IsTruncated, queued.ChatId,
+                    result.IsTruncated ? ResponseTruncation.ForGenerationLimit(result.FinishReason, result.ContinuationLimitReached, result.NoProgressDetected) : null,
+                    result.Attachments, CreateHistoryProcess(plan, coverage, result.CompletionStatus));
+            }
             var artifact = new TaskRunChatArtifact(
                 result.FinalAnswer, result.Subchats, result.IsTruncated, result.FinishReason, result.Decomposition,
                 chat.Id, contextBudget,
                 result.IsTruncated ? ResponseTruncation.ForGenerationLimit(result.FinishReason, result.ContinuationLimitReached, result.NoProgressDetected) : null,
-                result.Attachments, CompletionMetadata.From(result));
+                result.Attachments, CompletionMetadata.From(result), projectSummary);
             _runs.Complete(queued.RunId, plan, coverage, artifact);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -138,5 +168,12 @@ public sealed class NormalOrchestrationTaskRunExecutor : BackgroundService
         return new(plan.Count, completed, plan.Count - completed, true);
     }
     private static TaskRunCoverage EmptyCoverage() => new(PendingPlan().Count, 0, PendingPlan().Count, true);
+    private static InteractionProcessHistory CreateHistoryProcess(IReadOnlyList<WorkPlanUnit> plan, TaskRunCoverage coverage, CompletionStatus completion) =>
+        new("interaction-process/v1", completion == CompletionStatus.Complete ? "complete" : "partial",
+            plan.Select(unit => new InteractionProcessStage(unit.Id, unit.Title, unit.Status)).ToArray(),
+            new InteractionProcessCoverage(coverage.Planned, coverage.Completed, coverage.Omitted),
+            plan.Where(unit => unit.Status == "complete").Select(unit => new InteractionProcessArtifact($"{unit.Id}-result", unit.Id == "decomposition" ? "decomposition" : unit.Id == "response" ? "final-response" : "stage-result", unit.Title, "available", unit.Id)).ToArray(),
+            CompletedAt: DateTimeOffset.UtcNow,
+            Subtasks: plan.Select(unit => new InteractionProcessSubtask(unit.Id, unit.Title, unit.Status, unit.Id)).ToArray());
     private sealed record QueuedRun(string RunId, string ChatId, string Message, IAsyncDisposable Lease);
 }

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "vendored-source/v1",
+  "description": "Attributed adaptation of AgMemory bounded JSONL journal engines. Namespace/application identity changed; installer/configuration dependencies removed. No runtime sibling dependency. See README for adapter privacy policy.",
+  "files": [
+    {
+      "local": "ActivityContracts.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.ActivityJournal/ActivityContracts.cs",
+      "upstreamSha256": "91950339c325bd6877f65f92d322e79acaa91f467c74bdbbd692740c37df5572"
+    },
+    {
+      "local": "ActivityWriter.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.ActivityJournal/ActivityWriter.cs",
+      "upstreamSha256": "029e8805804924bf6d7115a54821b84ec1ab838701652a4f3dcc3f4c46baafa7"
+    },
+    {
+      "local": "SegmentJournal.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.ActivityJournal/SegmentJournal.cs",
+      "upstreamSha256": "bae9f0bf9a7ca1916550f64152ea2137c926a3d1a1d39977f701ed0701644357"
+    },
+    {
+      "local": "TechnicalLogContracts.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/TechnicalLogs/TechnicalLogContracts.cs",
+      "upstreamSha256": "e1145f0e435ef11fc1e1ddebe35e946b676a6c0d231dcfeab5d2ea08f57a8a78"
+    },
+    {
+      "local": "TechnicalLogJournal.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/TechnicalLogs/TechnicalLogJournal.cs",
+      "upstreamSha256": "7609f43a93bc6a767597505e059909fa3d2defa55753c7e13ab4e6d5b4c1e2a4"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/ActivityHttpContracts.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/AgentActivity/ActivityHttpContracts.cs",
+      "upstreamSha256": "f400bbd385317089341d961f621958649bafcd3dac90a95ffcefb15bfdd5aed2"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/ActivityHttpQueryParser.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/AgentActivity/ActivityHttpQueryParser.cs",
+      "upstreamSha256": "b9d39d064773fcf43f6d86a2df47f6823f99ecc67ed12971e467d70af1313077"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/AgentActivityHttpEndpoint.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/AgentActivity/AgentActivityHttpEndpoint.cs",
+      "upstreamSha256": "a82f31157ade46bbed2d1079bfd58fc2519e6f5035ce5c7df92999c1a1e33513"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/TechnicalLogQueryParser.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/TechnicalLogs/TechnicalLogQueryParser.cs",
+      "upstreamSha256": "44c4d2ac1f93ccc1a76354f1d621bbcf03e0da2aaa01549664c8a7e78676bebc"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/TechnicalLogEndpoint.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/TechnicalLogs/TechnicalLogEndpoint.cs",
+      "upstreamSha256": "821ccb6a49b428e0ac9962aa2643922e1f4c23a13e34292ba093740faa2af465"
+    },
+    {
+      "local": "../SmallYuki.Control/Features/Observability/DiagnosticsEndpoint.cs",
+      "upstreamRepository": "PonomarevRA/ag-memmory",
+      "upstreamPath": "src/AgMemory.Web/Features/TechnicalLogs/DiagnosticsEndpoint.cs",
+      "upstreamSha256": "094ac5ca682f887b05665a550e64d0d07d540e593e80afe67400957ce0c03dc9"
+    }
+  ]
+}

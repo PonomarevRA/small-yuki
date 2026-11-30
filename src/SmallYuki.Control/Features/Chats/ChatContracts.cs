@@ -2,8 +2,8 @@ using SmallYuki.Mcp;
 
 namespace SmallYuki.Control.Features.Chats;
 
-internal sealed record ChatRequest(string? Message, string? ChatId = null);
-internal sealed record CreateChatRequest(string? Title);
+internal sealed record ChatRequest(string? Message, string? ChatId = null, string? IconProfileId = null, int? IconVariantCount = null, bool? IconStrictSilhouette = null, string? ProjectId = null);
+internal sealed record CreateChatRequest(string? Title, string? ProjectId = null);
 internal sealed record ChatSessionDetails(LocalChatSession Chat, IReadOnlyList<InteractionHistoryEntry> Entries);
 
 /// <summary>UI chat payload. Truncation metadata is explicit so incomplete local generations are never presented as complete.</summary>
@@ -19,7 +19,13 @@ internal sealed record ChatResponse(
     IReadOnlyList<ChatAttachment>? Attachments = null,
     TaskScenarioSelection? Scenario = null,
     CompletionMetadata? Completion = null,
-    TaskRunAdmission? TaskRun = null);
+    TaskRunAdmission? TaskRun = null,
+    IconGeneration? Icons = null,
+    MermaidDiagramResult? Mermaid = null,
+    string? SelfLearningSkillId = null,
+    bool? WasNewlyLearnedSkill = null,
+    McpWorkflowResult? McpWorkflow = null,
+    WorkspaceProjectContextSummary? WorkspaceProject = null);
 
 internal static class ChatAttachmentContentTypes
 {

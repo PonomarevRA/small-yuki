@@ -7,6 +7,7 @@
  --ink:#172033;
  --muted:#657086;
  --line:#d9dfeb;
+ --control-line:#7c899f;
  --surface:#fff;
  --canvas:#f6f8fc;
  --accent:#5546e8;
@@ -42,14 +43,16 @@ body {
  min-height:100vh;
  display:grid;
  grid-template-columns:240px minmax(0,1fr);
- grid-template-rows:64px 1fr
+ grid-template-rows:minmax(64px,auto) 1fr
 }
 .topbar {
  grid-column:1/-1;
  display:flex;
  align-items:center;
  justify-content:space-between;
- padding:0 28px;
+ padding:10px 28px;
+ flex-wrap:wrap;
+ gap:.6rem 1.25rem;
  background:rgba(255,255,255,.9);
  border-bottom:1px solid var(--line);
  backdrop-filter:blur(12px);
@@ -124,7 +127,7 @@ body {
 .main-content {
  width:min(100%,1100px);
  padding:48px clamp(24px,5vw,72px);
- margin:auto
+ margin:0 auto
 }
 .view-heading {
  display:flex;
@@ -165,3 +168,9 @@ body {
 .sidebar-note {
  margin-top:auto
 }
+
+/* Text scaling may enlarge any native control: preserve wrapping rather than clipping actions. */
+.topbar > *, .view-heading > *, .subsection-heading > * { min-width:0; }
+.app-shell .button { white-space:normal; overflow-wrap:anywhere; min-height:44px; }
+.app-shell :is(button,a,input,textarea,select,summary):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.main-content pre { max-width:100%; overflow:auto; }

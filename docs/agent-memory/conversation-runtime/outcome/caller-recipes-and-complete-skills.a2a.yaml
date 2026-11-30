@@ -1,0 +1,28 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.outcome.caller-recipes-and-complete-skills
+kind: outcome
+area: conversation-runtime
+status: completed
+title: Bind caller recipes and preserve complete prompt-skill answers
+summary: Fresh Atlas caller queries override old formula topics; length continuations preserve all text and truthful terminal state.
+recorded: "2026-10-31"
+updated: "2026-10-31"
+tags: [chat, atlas, mcp, completion]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/PromptSkillAnswerAssembler.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/AtlasCallersWorkflow.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/McpWorkflows/McpWorkflowPatterns.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/PromptSkillCompletionTests.cs
+  - kind: test
+    ref: tests/integration/chat-context-api.py
+  - kind: issue
+    ref: YUKI-37
+payload:
+  change: Recognize the current caller question before old MWR history; resolve exact or unique one-edit Atlas catalog names. Bind known read recipes to fresh granted schemas. Assemble prompt-skill length continuations with original task, bounded tail and terminal metadata. Retain text after interruption and persist it independently of HTTP cancellation. Normalize substantial exact prefill echo from older llama.cpp.
+  measurement: Final suite 690 passed and 23 opt-in skipped; 10 HTTP scenario groups passed. Real 120-item list completed through six continuations without gaps or duplicates. Installed exact caller query and follow-up retained full source text and project scope; each took about 60 seconds.
+  result: Native Control, MCP and ACP were updated from one signed artifact, with matching DLLs and model/config protection. Host-rendered caller coordinates avoid model formula recollection. Partial coverage and inferred interface edges remain visible; this is not runtime dispatch proof.
+  next_action: Preserve exact per-call grants and source identity when changing workflows. Qualify continuation behavior when replacing backend/model. LangGraph runtime, durable graph checkpoints and automatic arbitrary MCP graph generation are not implemented. Independent critic review remains separate from self-review.

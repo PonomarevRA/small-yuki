@@ -1,0 +1,28 @@
+schema: agent-memory-object/v1
+id: conversation-runtime.outcome.model-selection
+kind: outcome
+area: conversation-runtime
+status: completed
+title: Persist verified local model selection and replace only owned llama processes
+summary: Settings select installed 4B or 27B weights; SHA verification precedes replacement and successful readiness precedes persisted selection.
+recorded: "2026-11-04"
+updated: "2026-11-04"
+tags: [models, runtime, settings, persistence, lifecycle]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Control/Features/ModelSetup/ModelSelectionService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Features/ModelSetup/LocalModelCatalog.cs
+  - kind: config
+    ref: models/model-catalog.json
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/ModelSelectionTests.cs
+  - kind: test
+    ref: tests/model-selection-ui.test.cjs
+  - kind: document
+    ref: docs/model-switching.md
+payload:
+  change: Added explicit settings selection for Qwen3.5-4B Q4_K_M and Qwen3.8-27B Q3_K_M. Validate bundled sizes and SHA before stopping owned runtime; persist selected-model.json only after readiness and restore the previous runtime on failure.
+  measurement: Installed loopback round trip 4B to 27B to 4B to 27B succeeded; both weights answered a bounded nonpersistent Russian prompt. Download size 13404051168 bytes and pinned SHA-256 matched.
+  result: Independent source review PASS with nine model-selection tests and four UI tests. Full regression at the earlier code checkpoint passed 718 tests with 24 opt-in skips; later lifecycle and primary-size changes passed targeted tests.
+  next_action: Preserve explicit external model configuration and process ownership. Slot probing is not a cross-process broker; do not claim native AT or broad UI qualification from synthetic Chromium tests.

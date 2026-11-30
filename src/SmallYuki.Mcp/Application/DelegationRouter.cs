@@ -25,6 +25,9 @@ public static class DelegationRouter
             ["review_diff_checklist"] = (12_000, 960)
         };
 
+    /// <summary>Closed kinds the deterministic router can admit for one schema micro-skill call.</summary>
+    public static IReadOnlySet<string> AcceptedKinds { get; } = Routes.Keys.ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Validates the card without reading files, history, memory, or any external source.</summary>
     public static DelegationRoute Route(DelegationTaskCard card)
     {

@@ -13,12 +13,20 @@
   let currentProjectRevisionProposal = null;
   let behaviorRuleEditorSequence = 0;
   let behaviorRulesConfiguration = { revision: null, limits: { maxRules: 8, maxRuleLength: 180, maxCompiledRuleCharacters: 960 } };
+  let iconProfileEditorSequence = 0;
+  let iconProfilesConfiguration = { revision: null, maxCustomProfiles: 20 };
   let chatSessionsAvailable = null;
   let chatSessions = [];
   let selectedChatSessionId = null;
   let chatSessionPendingDeletionId = null;
   let chatContextPreviewTimer = 0;
   let chatContextRequestSequence = 0;
+  let chatContextAbort = null;
+  const chatDrafts = window.SmallYukiChatDrafts?.create(document.getElementById('chat-input'));
+  let chatSelectionGeneration = 0;
+  let chatDraftRevision = 0;
+  let activeNormalChatRequest = null;
+  let workspaceProjects = null;
 
   // The decorative mascot reflects only UI-confirmed request outcomes. It never
   // represents model reasoning, streaming progress, or a status announcement.
@@ -34,7 +42,8 @@
 
   const createChatMascot = () => {
     const sprite = document.getElementById('chat-mascot-sprite');
-    if (!sprite) return { setState: () => {} };
+    // A layout may omit decoration; keep the full presentation contract without starting a timer.
+    if (!sprite) return { setState: () => {}, syncRoute: () => {} };
 
     const scale = 0.38;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,7 +67,7 @@
     };
 
     const tick = (timestamp) => {
-      if (reducedMotion.matches || document.hidden || currentRoute !== 'chat') {
+      if (reducedMotion.matches || document.hidden || ['compact', 'dot'].includes(document.body.dataset.nativeMode) || currentRoute !== 'chat') {
         animationFrameId = 0;
         return;
       }
@@ -82,7 +91,7 @@
     const start = () => {
       stop();
       renderFrame();
-      if (!reducedMotion.matches && !document.hidden && currentRoute === 'chat') animationFrameId = window.requestAnimationFrame(tick);
+      if (!reducedMotion.matches && !document.hidden && !['compact', 'dot'].includes(document.body.dataset.nativeMode) && currentRoute === 'chat') animationFrameId = window.requestAnimationFrame(tick);
     };
 
     const setState = (nextAnimation, followUps = []) => {
@@ -95,7 +104,8 @@
     };
 
     const syncMotionPreference = () => start();
-    const syncVisibility = () => document.hidden ? stop() : start();
+    const syncVisibility = () => document.hidden || ['compact', 'dot'].includes(document.body.dataset.nativeMode) ? stop() : start();
+    window.addEventListener('small-yuki:presentation', syncVisibility);
     if (typeof reducedMotion.addEventListener === 'function') reducedMotion.addEventListener('change', syncMotionPreference);
     else reducedMotion.addListener(syncMotionPreference);
     document.addEventListener('visibilitychange', syncVisibility);
@@ -125,71 +135,277 @@
 
   const requestJson = async (url, options) => {
     const response = await fetch(url, options);
+    const contentType = response.headers.get('content-type') || '';
     if (!response.ok) {
       let message = `Ошибка ${response.status}`;
       try { message = (await response.json()).detail || message; } catch { /* the server can return an empty response */ }
       throw new Error(message);
     }
-    return response.status === 204 ? null : response.json();
+    if (response.status === 204) return null;
+    if (!contentType.includes('application/json')) {
+      const preview = (await response.text()).trimStart();
+      if (preview.startsWith('<!')) {
+        throw new Error('Сервер вернул HTML вместо JSON. Перезапустите приложение Small Yuki — после обновления Control нужно открыть заново.');
+      }
+      throw new Error('Ответ сервера не JSON.');
+    }
+    return response.json();
   };
 
   const formatTime = (value) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
+  // Model answers are untrusted text. Build the small Markdown subset with DOM nodes rather than assigning HTML so
+  // a reply can be readable without becoming executable markup in the local Control page.
+  const appendMarkdownInline = (container, text) => {
+    const pattern = /(`[^`]*`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\(([^\s)]+)\))/g;
+    let position = 0;
+    for (const match of text.matchAll(pattern)) {
+      container.append(document.createTextNode(text.slice(position, match.index)));
+      const token = match[0];
+      if (token.startsWith('`')) {
+        const code = document.createElement('code');
+        code.textContent = token.slice(1, -1);
+        container.append(code);
+      } else if (token.startsWith('**')) {
+        const strong = document.createElement('strong');
+        strong.textContent = token.slice(2, -2);
+        container.append(strong);
+      } else if (token.startsWith('*')) {
+        const emphasis = document.createElement('em');
+        emphasis.textContent = token.slice(1, -1);
+        container.append(emphasis);
+      } else {
+        const label = match[2];
+        const destination = match[3];
+        try {
+          const url = new URL(destination, window.location.origin);
+          if (url.protocol === 'http:' || url.protocol === 'https:') {
+            const link = document.createElement('a');
+            link.href = url.href;
+            link.textContent = label;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            container.append(link);
+          } else {
+            container.append(document.createTextNode(token));
+          }
+        } catch {
+          container.append(document.createTextNode(token));
+        }
+      }
+      position = match.index + token.length;
+    }
+    container.append(document.createTextNode(text.slice(position)));
+  };
+
+  const renderMarkdown = (container, value) => {
+    const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
+    let index = 0;
+    let paragraph = [];
+    const flushParagraph = () => {
+      if (!paragraph.length) return;
+      const node = document.createElement('p');
+      appendMarkdownInline(node, paragraph.join(' '));
+      container.append(node);
+      paragraph = [];
+    };
+    while (index < lines.length) {
+      const line = lines[index];
+      if (!line.trim()) { flushParagraph(); index += 1; continue; }
+      if (line.startsWith('```')) {
+        flushParagraph();
+        const language = line.slice(3).trim();
+        const source = [];
+        index += 1;
+        while (index < lines.length && !lines[index].startsWith('```')) source.push(lines[index++]);
+        if (index < lines.length) index += 1;
+        if (language.toLowerCase() === 'mermaid') {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'mermaid-block';
+          const toolbar = document.createElement('div');
+          toolbar.className = 'mermaid-toolbar';
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'text-button mermaid-toggle';
+          toggle.textContent = 'Исходник';
+          const diagramHost = document.createElement('div');
+          diagramHost.className = 'mermaid-diagram';
+          diagramHost.dataset.mermaidSource = source.join('\n');
+          const sourcePre = document.createElement('pre');
+          sourcePre.className = 'mermaid-source';
+          sourcePre.hidden = true;
+          const code = document.createElement('code');
+          code.textContent = source.join('\n');
+          sourcePre.append(code);
+          toggle.addEventListener('click', () => {
+            sourcePre.hidden = !sourcePre.hidden;
+            diagramHost.hidden = !sourcePre.hidden;
+            toggle.textContent = sourcePre.hidden ? 'Исходник' : 'Диаграмма';
+          });
+          toolbar.append(toggle);
+          wrapper.append(toolbar, diagramHost, sourcePre);
+          container.append(wrapper);
+          queueMicrotask(() => renderMermaidDiagram(diagramHost));
+          continue;
+        }
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        if (language) code.dataset.language = language;
+        code.textContent = source.join('\n');
+        pre.append(code);
+        container.append(pre);
+        continue;
+      }
+      const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+      if (heading) {
+        flushParagraph();
+        const node = document.createElement(`h${heading[1].length}`);
+        appendMarkdownInline(node, heading[2]);
+        container.append(node);
+        index += 1;
+        continue;
+      }
+      const listMatch = /^\s*([-*+]|\d+[.)])\s+(.+)$/.exec(line);
+      if (listMatch) {
+        flushParagraph();
+        const ordered = /^\d/.test(listMatch[1]);
+        const list = document.createElement(ordered ? 'ol' : 'ul');
+        do {
+          const itemMatch = /^\s*([-*+]|\d+[.)])\s+(.+)$/.exec(lines[index]);
+          if (!itemMatch || /^\d/.test(itemMatch[1]) !== ordered) break;
+          const item = document.createElement('li');
+          appendMarkdownInline(item, itemMatch[2]);
+          list.append(item);
+          index += 1;
+        } while (index < lines.length);
+        container.append(list);
+        continue;
+      }
+      const quote = /^>\s?(.+)$/.exec(line);
+      if (quote) {
+        flushParagraph();
+        const node = document.createElement('blockquote');
+        appendMarkdownInline(node, quote[1]);
+        container.append(node);
+        index += 1;
+        continue;
+      }
+      paragraph.push(line.trim());
+      index += 1;
+    }
+    flushParagraph();
+  };
+
+  let mermaidReady;
+  const ensureMermaid = () => {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (!mermaidReady) {
+      mermaidReady = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/assets/vendor/mermaid.min.js';
+        script.onload = () => {
+          window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' });
+          resolve(window.mermaid);
+        };
+        script.onerror = () => reject(new Error('Mermaid failed to load'));
+        document.head.append(script);
+      });
+    }
+    return mermaidReady;
+  };
+
+  const renderMermaidDiagram = async (host) => {
+    const source = host.dataset.mermaidSource || '';
+    if (!source.trim()) return;
+    try {
+      const mermaid = await ensureMermaid();
+      const id = `mermaid-${crypto.randomUUID()}`;
+      const { svg } = await mermaid.render(id, source);
+      const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const svgNode = parsed.documentElement;
+      if (svgNode.querySelector('parsererror')) throw new Error('Invalid SVG');
+      host.replaceChildren(svgNode);
+    } catch {
+      host.textContent = 'Не удалось отобразить диаграмму. Откройте исходник.';
+    }
+  };
+
+  /** Optional browser history must never prevent a route or local API from working. */
+  const readVisits = () => {
+    try {
+      const value = JSON.parse(localStorage.getItem(visitsKey) || '[]');
+      if (!Array.isArray(value)) return [];
+      return value.filter(visit => visit && Object.hasOwn(routeNames, visit.route) && typeof visit.at === 'string').slice(0, 100);
+    } catch { return []; }
+  };
+
+  /** Records only known routes; unavailable browser storage is a nonfatal preference. */
   const rememberVisit = (route) => {
-    const visits = JSON.parse(localStorage.getItem(visitsKey) || '[]');
+    const visits = readVisits();
     visits.unshift({ route, at: new Date().toISOString() });
-    localStorage.setItem(visitsKey, JSON.stringify(visits.slice(0, 100)));
+    try { localStorage.setItem(visitsKey, JSON.stringify(visits.slice(0, 100))); }
+    catch { /* Route content stays available when browser history cannot be saved. */ }
     renderVisits();
   };
 
   const renderVisits = () => {
     const list = document.getElementById('visit-list');
     if (!list) return;
-    const visits = JSON.parse(localStorage.getItem(visitsKey) || '[]');
+    const visits = readVisits();
     list.replaceChildren();
     if (!visits.length) {
       const empty = document.createElement('li');
-      empty.textContent = 'Переходов пока нет.';
+      empty.textContent = 'Переходов пока нет или история браузера недоступна.';
       list.append(empty);
       return;
     }
-    visits.slice(0, 12).forEach((visit) => {
+    for (const visit of visits.slice(0, 12)) {
       const item = document.createElement('li');
-      item.append(document.createTextNode(routeNames[visit.route] || visit.route));
+      item.append(document.createTextNode(routeNames[visit.route]));
       const time = document.createElement('time');
       time.textContent = formatTime(visit.at);
-      item.append(time);
-      list.append(item);
-    });
+      item.append(time); list.append(item);
+    }
   };
 
+  /** Commits route identity and focus before loading independent feature data. */
   const showRoute = async (route, shouldPush, shouldRemember) => {
+    if (!Object.hasOwn(routeNames, route)) route = 'chat';
     currentRoute = route;
+    document.title = `${routeNames[route]} · small-yuki`;
     chatMascot.syncRoute();
     document.querySelectorAll('[data-view]').forEach((view) => { view.hidden = view.dataset.view !== route; });
     document.querySelectorAll('[data-route]').forEach((link) => {
-      link.toggleAttribute('aria-current', link.dataset.route === route);
+      if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
     });
     if (shouldPush) {
       const url = new URL(window.location.href);
       url.searchParams.set('view', route);
       history.pushState({ route }, '', url);
     }
+    window.SmallYukiNative?.routeChanged(route, shouldPush);
+    if (shouldPush || !shouldRemember) document.getElementById('main').focus();
+    if (route === 'chat') revealRelevantIconOptions();
+    else clearChatContextBudget();
     if (shouldRemember) rememberVisit(route);
-    if (route === 'chat' && !(await loadChatSessions())) await loadHistory();
+    if (route === 'chat' && !(await loadChatSessions()) && !workspaceProjects?.getSelectedId()) await loadHistory();
     if (route === 'history') await loadHistory();
     if (route === 'settings') {
+      await window.SmallYukiModels?.refresh();
       try {
         await loadPolicy();
       } catch (error) {
         document.getElementById('policy-feedback').textContent = `Не удалось прочитать настройки: ${error.message}`;
       }
       await loadBehaviorRules();
+      await loadIconProfiles();
+      await loadSelfLearningSkills();
       renderVisits();
       await loadSafeConfiguration();
     }
     if (route === 'builder') await loadSimpleAppWritePolicy();
-    if (route === 'projects') await loadProjects();
+    if (route === 'projects') { await workspaceProjects?.refresh(); await loadProjects(); }
     if (route === 'connect') {
       await loadMcpClientStatus();
       await loadMcpConfiguration();
@@ -258,11 +474,175 @@
     meta.textContent = `${role === 'user' ? 'Вы' : role === 'error' ? 'Ошибка' : 'small-yuki'} · ${formatTime(createdAt)}`;
     const body = document.createElement('div');
     body.className = 'message-body';
-    body.textContent = text;
+    if (role === 'assistant') {
+      body.classList.add('is-markdown');
+      renderMarkdown(body, text);
+    } else {
+      body.textContent = text;
+    }
     item.append(meta, body);
+    window.SmallYukiChatExperience?.addMessageCopy(item, text);
     list.append(item);
     return item;
   };
+
+  // The server returns only a validated, host-generated SVG data URI. Keep the
+  // preview isolated from Markdown and never put SVG markup into the document.
+  const appendIconPreviews = (message, generation) => {
+    const variants = Array.isArray(generation?.variants) ? generation.variants : [];
+    if (variants.length < 2 || variants.length > 3) return;
+    const gallery = document.createElement('section');
+    gallery.className = 'icon-variant-gallery';
+    gallery.setAttribute('aria-label', 'Варианты SVG-иконки');
+    const heading = document.createElement('strong');
+    heading.textContent = `SVG-варианты · стиль ${generation.profileId || 'minimal'}`;
+    if (Array.isArray(generation.resolvedFeatures) && generation.resolvedFeatures.length > 0) {
+      const features = document.createElement('p');
+      features.className = 'icon-variant-features muted';
+      features.textContent = `Контроль силуэта: ${generation.resolvedFeatures.join(' · ')}`;
+      gallery.append(heading, features);
+    } else {
+      gallery.append(heading);
+    }
+    if (typeof generation.compositionPlan === 'string' && generation.compositionPlan.trim()) {
+      const plan = document.createElement('details');
+      plan.className = 'icon-variant-plan';
+      const summary = document.createElement('summary');
+      summary.textContent = 'План композиции';
+      const body = document.createElement('pre');
+      body.textContent = generation.compositionPlan.trim();
+      plan.append(summary, body);
+      gallery.append(plan);
+    }
+    const cards = document.createElement('div');
+    cards.className = 'icon-variant-cards';
+    variants.forEach((variant, index) => {
+      const uri = typeof variant?.previewDataUri === 'string' ? variant.previewDataUri : '';
+      if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri)) return;
+      const card = document.createElement('figure');
+      card.className = 'icon-variant-card';
+      const image = document.createElement('img');
+      image.src = uri;
+      image.width = 96;
+      image.height = 96;
+      image.alt = typeof variant?.title === 'string' && variant.title.trim() ? variant.title.trim() : `Вариант ${index + 1}`;
+      image.decoding = 'async';
+      const caption = document.createElement('figcaption');
+      const quality = typeof variant?.qualityScore === 'number' ? ` · ${variant.qualityScore}%` : '';
+      const note = typeof variant?.qualityNote === 'string' && variant.qualityNote.trim() ? ` · ${variant.qualityNote.trim()}` : '';
+      const provenance = variant?.provenance === 'host-template' ? ' · встроенный шаблон' : variant?.provenance === 'model-basic' ? ' · базовый вариант модели' : variant?.provenance === 'model-strict' ? ' · строгий вариант модели' : '';
+      caption.textContent = `${image.alt}${quality}${note}${provenance}`;
+      const exportPng = document.createElement('button');
+      exportPng.type = 'button';
+      exportPng.className = 'text-button icon-variant-export';
+      exportPng.textContent = 'PNG без фона';
+      exportPng.setAttribute('aria-label', `Скачать ${image.alt} в PNG без фона`);
+      exportPng.addEventListener('click', async () => {
+        exportPng.disabled = true;
+        try {
+          await exportIconPng(uri, `${variant?.id || `icon-${index + 1}`}.png`);
+        } catch {
+          exportPng.textContent = 'Экспорт не удался';
+        } finally {
+          exportPng.disabled = false;
+        }
+      });
+      const exportSvg = document.createElement('button');
+      exportSvg.type = 'button';
+      exportSvg.className = 'text-button icon-variant-export';
+      exportSvg.textContent = 'Оригинал SVG';
+      exportSvg.setAttribute('aria-label', `Скачать оригинал ${image.alt} в SVG`);
+      exportSvg.addEventListener('click', () => exportIconSvg(uri, `${variant?.id || `icon-${index + 1}`}.svg`));
+      card.append(image, caption, exportSvg, exportPng);
+      cards.append(card);
+    });
+    if (!cards.childElementCount) return;
+    gallery.append(cards);
+    message.append(gallery);
+  };
+
+  const appendSlidePreview = (message, generation) => {
+    const uri = typeof generation?.composedSlidePreviewDataUri === 'string' ? generation.composedSlidePreviewDataUri : '';
+    if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri)) return;
+    const section = document.createElement('section');
+    section.className = 'icon-slide-preview';
+    section.setAttribute('aria-label', 'Компоновка слайда');
+    const heading = document.createElement('strong');
+    heading.textContent = 'SVG-компоновка слайда';
+    const image = document.createElement('img');
+    image.src = uri;
+    image.width = 640;
+    image.height = 360;
+    image.alt = 'Компоновка слайда с текстом и иконкой';
+    image.decoding = 'async';
+    image.className = 'icon-slide-preview-image';
+    section.append(heading, image);
+    message.append(section);
+  };
+
+  const appendMermaidMetadata = (message, diagram) => {
+    if (!diagram || typeof diagram !== 'object' || diagram.isFallback) return;
+    const section = document.createElement('section');
+    section.className = 'mermaid-diagram-meta';
+    section.setAttribute('aria-label', 'Mermaid diagram metadata');
+    const heading = document.createElement('strong');
+    heading.textContent = `Mermaid · ${diagram.diagramType || 'diagram'}`;
+    section.append(heading);
+    if (typeof diagram.compositionPlan === 'string' && diagram.compositionPlan.trim()) {
+      const plan = document.createElement('details');
+      plan.className = 'mermaid-diagram-plan';
+      const summary = document.createElement('summary');
+      summary.textContent = 'План блоков';
+      const body = document.createElement('pre');
+      body.textContent = diagram.compositionPlan.trim();
+      plan.append(summary, body);
+      section.append(plan);
+    }
+    if (typeof diagram.qualityScore === 'number') {
+      const quality = document.createElement('p');
+      quality.className = 'muted';
+      const note = typeof diagram.qualityNote === 'string' && diagram.qualityNote.trim() ? ` · ${diagram.qualityNote.trim()}` : '';
+      quality.textContent = `Оценка критика: ${diagram.qualityScore}%${note}`;
+      section.append(quality);
+    }
+    message.append(section);
+  };
+
+  // The canvas begins transparent. It receives only the host-created SVG data URI and never uploads or persists it.
+  const exportIconSvg = (uri, filename) => {
+    if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri)) return;
+    const encoded = uri.slice('data:image/svg+xml;base64,'.length);
+    const binary = atob(encoded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+    const download = document.createElement('a');
+    download.href = url; download.download = filename; download.hidden = true;
+    document.body.append(download); download.click(); download.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const exportIconPng = (uri, filename) => new Promise((resolve, reject) => {
+    if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri)) { reject(new Error('Invalid icon preview.')); return; }
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const context = canvas.getContext('2d');
+      if (!context) { reject(new Error('Canvas unavailable.')); return; }
+      context.drawImage(image, 0, 0, 512, 512);
+      canvas.toBlob((blob) => {
+        if (!blob) { reject(new Error('PNG export failed.')); return; }
+        const url = URL.createObjectURL(blob);
+        const download = document.createElement('a');
+        download.href = url; download.download = filename; download.hidden = true;
+        document.body.append(download); download.click(); download.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        resolve();
+      }, 'image/png');
+    };
+    image.onerror = () => reject(new Error('Preview could not be loaded.'));
+    image.src = uri;
+  });
 
   const createChatRunStatus = () => {
     setChatMascotState('awaiting');
@@ -314,19 +694,35 @@
     if (!chatId || !id) return;
     try { window.sessionStorage.setItem(taskRunPendingKeyName(chatId), id); } catch { /* Session storage is optional UI convenience. */ }
   };
+  /** Keeps the accepted run's receipt independently of a replaceable transcript generation. */
+  const retainTaskRunAdmission = (admission) => {
+    if (!admission || !rememberTaskRunKey(admission.id, admission.key)) return false;
+    rememberPendingTaskRun(admission.run.chatId, admission.id);
+    return true;
+  };
   const forgetPendingTaskRun = (chatId, id) => {
     try {
       if (chatId && window.sessionStorage.getItem(taskRunPendingKeyName(chatId)) === id) window.sessionStorage.removeItem(taskRunPendingKeyName(chatId));
       if (id) window.sessionStorage.removeItem(taskRunKeyName(id));
     } catch { /* No stored capability means no reattachment. */ }
   };
-  const isTerminalTaskRun = (status) => ['complete', 'partial', 'failed'].includes(String(status || '').toLowerCase());
+  // The Control API now serializes enums as names. Keep the numeric mapping while
+  // an already-open tab can still talk to an older local bundle during an update.
+  // The mapping is intentionally closed: an unknown value remains unknown rather
+  // than being presented as a completed task.
+  const normalizeTaskRunStatus = (status) => {
+    if (typeof status === 'number') return ({ 0: 'queued', 1: 'running', 2: 'complete', 3: 'partial', 4: 'failed' })[status] || '';
+    return typeof status === 'string' ? status.trim().toLowerCase() : '';
+  };
+  const isTerminalTaskRun = (status) => ['complete', 'partial', 'failed'].includes(normalizeTaskRunStatus(status));
   const taskRunStatusLabel = (status) => ({
     queued: 'в очереди', running: 'выполняется', complete: 'завершено', partial: 'частично завершено', failed: 'не завершено'
-  })[String(status || '').toLowerCase()] || 'статус неизвестен';
+  })[normalizeTaskRunStatus(status)] || 'статус неизвестен';
   const taskRunUnitStatusLabel = (status) => ({
     pending: 'ожидает', running: 'выполняется', complete: 'готово', partial: 'неполный результат', omitted: 'не выполнено'
-  })[String(status || '').toLowerCase()] || 'статус неизвестен';
+  })[typeof status === 'number'
+    ? ({ 0: 'pending', 1: 'running', 2: 'complete', 3: 'partial', 4: 'omitted' })[status]
+    : String(status || '').toLowerCase()] || 'статус неизвестен';
 
   // This is an observable host trace, not a rendering of private model reasoning.
   // Every label is either a safe work-plan label returned by the host or a fixed
@@ -346,14 +742,35 @@
       stage_partial: 'завершил этап частично', unit_partial: 'завершил этап частично', partial: 'завершил работу частично',
       stage_skipped: 'пропустил этап', failed: 'не смог завершить этап', interrupted: 'остановил работу'
     })[kind] || 'обновил состояние';
-    return { label, action, state: String(event?.status || '').toLowerCase(), kind };
+    return { label, action, state: normalizeTaskRunStatus(event?.status), kind };
   };
 
-  const renderTaskRunTimeline = (timeline, snapshot, events) => {
+  const safeTaskRunArtifacts = (artifacts) => Array.isArray(artifacts) ? artifacts.filter((artifact) => artifact
+    && typeof artifact === 'object'
+    && typeof artifact.id === 'string' && artifact.id.trim()
+    && typeof artifact.kind === 'string' && artifact.kind.trim()
+    && typeof artifact.label === 'string' && artifact.label.trim()
+    && (typeof artifact.available === 'boolean' || typeof artifact.status === 'string')) : [];
+
+  const stageStatusClass = (status) => {
+    const value = String(status || '').toLowerCase();
+    return ['pending', 'running', 'complete', 'partial', 'omitted', 'failed'].includes(value) ? value : 'unknown';
+  };
+
+  const chooseVisibleStage = (timeline, workPlan) => {
+    const selected = typeof timeline.selectedStageId === 'string' ? timeline.selectedStageId : '';
+    if (selected && workPlan.some((unit) => unit?.id === selected)) return selected;
+    const current = workPlan.find((unit) => String(unit?.status || '').toLowerCase() === 'running');
+    return current?.id || workPlan.at(-1)?.id || '';
+  };
+
+  const renderTaskRunTimeline = (timeline, snapshot, events, artifacts = []) => {
     timeline.content.replaceChildren();
-    const status = String(snapshot?.status || '').toLowerCase();
+    const status = normalizeTaskRunStatus(snapshot?.status);
     const workPlan = Array.isArray(snapshot?.workPlan) ? snapshot.workPlan : [];
     const coverage = snapshot?.coverage && typeof snapshot.coverage === 'object' ? snapshot.coverage : {};
+    const selectedStageId = chooseVisibleStage(timeline, workPlan);
+    timeline.selectedStageId = selectedStageId;
     const activity = document.createElement('p');
     activity.className = 'task-run-activity';
     activity.setAttribute('aria-live', 'polite');
@@ -377,23 +794,71 @@
 
     if (workPlan.length) {
       const unitsHeading = document.createElement('h3');
-      unitsHeading.textContent = 'Проверяемые части запроса';
-      const units = document.createElement('ol'); units.className = 'task-run-unit-list';
+      unitsHeading.textContent = 'Этапы выполнения';
+      const layout = document.createElement('div'); layout.className = 'task-run-stage-layout';
+      const units = document.createElement('ol'); units.className = 'task-run-unit-list task-run-stage-list';
       workPlan.forEach((unit, index) => {
+        const id = typeof unit?.id === 'string' ? unit.id : `unit-${index}`;
         const item = document.createElement('li');
-        item.className = `is-${String(unit?.status || 'pending').toLowerCase()}`;
+        const button = document.createElement('button');
+        const unitStatusValue = stageStatusClass(unit?.status);
+        button.type = 'button';
+        button.className = `task-run-stage is-${unitStatusValue}${id === selectedStageId ? ' is-selected' : ''}`;
+        if (id === selectedStageId) button.setAttribute('aria-current', 'true');
         const name = document.createElement('strong');
-        name.textContent = typeof unit?.title === 'string' && unit.title.trim() ? unit.title : `Часть ${index + 1}`;
+        name.textContent = typeof unit?.title === 'string' && unit.title.trim() ? unit.title : `Этап ${index + 1}`;
         const unitStatus = document.createElement('span'); unitStatus.textContent = taskRunUnitStatusLabel(unit?.status);
-        item.append(name, unitStatus); units.append(item);
+        button.append(name, unitStatus);
+        button.addEventListener('click', () => {
+          timeline.selectedStageId = id;
+          renderTaskRunTimeline(timeline, snapshot, events, artifacts);
+        });
+        item.append(button); units.append(item);
       });
-      timeline.content.append(unitsHeading, units);
+      const panel = document.createElement('section');
+      panel.className = 'task-run-stage-panel';
+      panel.setAttribute('aria-live', 'polite');
+      const selected = workPlan.find((unit) => unit?.id === selectedStageId);
+      const panelTitle = document.createElement('h4');
+      panelTitle.textContent = typeof selected?.title === 'string' && selected.title.trim() ? selected.title : 'Выберите этап';
+      const panelStatus = document.createElement('p');
+      panelStatus.className = 'task-run-stage-status';
+      panelStatus.textContent = `Статус: ${taskRunUnitStatusLabel(selected?.status)}.`;
+      panel.append(panelTitle, panelStatus);
+      const stageArtifacts = safeTaskRunArtifacts(artifacts).filter((artifact) => artifact.stageId === selectedStageId);
+      if (stageArtifacts.length) {
+        const artifactHeading = document.createElement('strong'); artifactHeading.textContent = 'Артефакты этапа';
+        const artifactList = document.createElement('ul'); artifactList.className = 'task-run-artifact-list';
+        stageArtifacts.forEach((artifact) => {
+          const artifactItem = document.createElement('li');
+          const available = artifact.available === true || String(artifact.status || '').toLowerCase() === 'available';
+          artifactItem.className = available ? 'is-available' : 'is-pending';
+          const label = document.createElement('strong'); label.textContent = artifact.label.trim();
+          const availability = document.createElement('span'); availability.textContent = available ? 'готово' : 'ожидается';
+          artifactItem.append(label, availability); artifactList.append(artifactItem);
+        });
+        panel.append(artifactHeading, artifactList);
+      } else {
+        const noArtifacts = document.createElement('p'); noArtifacts.className = 'task-run-stage-empty';
+        noArtifacts.textContent = 'Для этого этапа пока нет доступных артефактов.';
+        panel.append(noArtifacts);
+      }
+      layout.append(units, panel);
+      timeline.content.append(unitsHeading, layout);
+    }
+
+    const visibleArtifacts = safeTaskRunArtifacts(artifacts).filter((artifact) => artifact.stageId === undefined || artifact.stageId === null || artifact.stageId === '');
+    if (visibleArtifacts.length) {
+      const artifactStatus = document.createElement('p'); artifactStatus.className = 'task-run-available-artifacts';
+      const labels = visibleArtifacts.map((artifact) => artifact.label.trim()).join(', ');
+      artifactStatus.textContent = `Доступные артефакты: ${labels}.`;
+      timeline.content.append(artifactStatus);
     }
 
     const safeEvents = Array.isArray(events) ? events.slice(-12) : [];
     if (safeEvents.length) {
       const eventDetails = document.createElement('details'); eventDetails.className = 'task-run-events';
-      eventDetails.open = true;
+      eventDetails.open = false;
       const summary = document.createElement('summary'); summary.textContent = `Ход выполнения: ${safeEvents.length} событий`;
       const list = document.createElement('ol'); list.className = 'task-run-activity-feed';
       safeEvents.forEach((event) => {
@@ -410,51 +875,178 @@
 
   const attachTaskRunTimeline = (run, response, onArtifact) => {
     const admission = getTaskRunAdmission(response);
-    if (!admission || !rememberTaskRunKey(admission.id, admission.key)) return;
+    if (!retainTaskRunAdmission(admission)) return;
     const details = document.createElement('details'); details.className = 'task-run-timeline';
-    details.open = !isTerminalTaskRun(admission.run.status);
+    details.open = false;
     details.dataset.taskRunId = admission.id;
     const summary = document.createElement('summary'); summary.textContent = 'Этапы локального конвейера';
     const content = document.createElement('div'); content.className = 'task-run-timeline-content';
     details.append(summary, content); run.content.prepend(details);
     const timeline = { content };
+    let latestSnapshot = admission.run;
     let latestEvents = Array.isArray(admission.run.events) ? admission.run.events : [];
+    let latestArtifacts = [];
     let after = latestEvents.reduce((maximum, event) => Math.max(maximum, Number(event?.sequence) || 0), 0);
-    renderTaskRunTimeline(timeline, admission.run, latestEvents);
+    let terminalHandled = false;
+    let streamStopped = false;
+    let polling = false;
+    let reconnectAttempts = 0;
+    const headersFor = () => {
+      const key = readTaskRunKey(admission.id);
+      return key ? { 'X-Small-Yuki-Run-Key': key } : null;
+    };
+    const mergeEvent = (event) => {
+      const sequence = Number(event?.sequence) || 0;
+      if (!sequence || latestEvents.some((candidate) => Number(candidate?.sequence) === sequence)) return;
+      latestEvents.push(event);
+      after = Math.max(after, sequence);
+    };
+    /** A refreshed or replaced transcript owns a new row, even if the chat ID stayed the same. */
+    const ownsCurrentTranscript = () => run.details.isConnected && currentRoute === 'chat'
+      && (!admission.run.chatId || selectedChatSessionId === admission.run.chatId);
+
+    /** Fetches one terminal artifact, keeping transport failure separate from UI rendering. */
+    const finishWhenReady = async () => {
+      if (terminalHandled || !isTerminalTaskRun(latestSnapshot?.status)) return;
+      terminalHandled = true;
+      streamStopped = true;
+      if (!ownsCurrentTranscript()) return;
+      const headers = headersFor();
+      if (!headers || typeof onArtifact !== 'function') return;
+      // Events contain availability only. The caller-visible final result stays
+      // behind this capability-protected endpoint until terminal status.
+      let artifact = null;
+      try {
+        artifact = await requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/result`, { headers });
+      } catch { /* A transport failure is distinct from an exception in the UI callback. */ }
+      // A stale observer must neither append into the new transcript nor clear its shared capability.
+      if (!ownsCurrentTranscript()) return;
+      onArtifact(artifact, latestSnapshot);
+      forgetPendingTaskRun(admission.run.chatId, admission.id);
+    };
+    const renderLatest = () => {
+      renderTaskRunTimeline(timeline, latestSnapshot, latestEvents, latestArtifacts);
+      void finishWhenReady();
+    };
+    /** Applies run state and stage state independently, including deltas from older hosts. */
+    const applyStreamUpdate = (update) => {
+      if (!update || typeof update !== 'object') return;
+      const stage = update.stage && typeof update.stage === 'object' ? update.stage : null;
+      const isStageUpdate = stage || update.kind === 'unit_started' || update.kind === 'unit_completed';
+      const updateStatus = normalizeTaskRunStatus(update.status);
+      // Older hosts place the stage status in update.status. Only a run snapshot or
+      // run lifecycle event may finish the request and authorize fetching its result.
+      if (updateStatus && !isStageUpdate) latestSnapshot = { ...latestSnapshot, status: updateStatus };
+      if (update.coverage && typeof update.coverage === 'object') latestSnapshot = { ...latestSnapshot, coverage: update.coverage };
+      if (Array.isArray(update.stages)) {
+        latestSnapshot = {
+          ...latestSnapshot,
+          workPlan: update.stages.filter((stage) => stage && typeof stage.id === 'string').map((stage, index) => ({
+            id: stage.id,
+            title: typeof stage.label === 'string' && stage.label.trim() ? stage.label.trim() : `Этап ${index + 1}`,
+            status: typeof stage.status === 'string' ? stage.status : 'pending'
+          }))
+        };
+      }
+      if (stage && typeof stage.id === 'string' && stage.id.trim()) {
+        const plan = Array.isArray(latestSnapshot?.workPlan) ? latestSnapshot.workPlan.slice() : [];
+        const index = plan.findIndex((unit) => unit?.id === stage.id);
+        if (index >= 0) {
+          plan[index] = {
+            ...plan[index],
+            title: typeof stage.label === 'string' && stage.label.trim() ? stage.label.trim() : plan[index].title,
+            status: typeof stage.status === 'string' ? stage.status : plan[index].status
+          };
+          latestSnapshot = { ...latestSnapshot, workPlan: plan };
+        }
+      }
+      if (Number.isFinite(Number(update.sequence))) {
+        const eventStatus = normalizeTaskRunStatus(stage?.status) || updateStatus;
+        mergeEvent({ sequence: Number(update.sequence), at: update.at, kind: update.kind, status: eventStatus || update.status, stageId: stage?.id, stageLabel: stage?.label });
+      }
+      if (Number.isFinite(Number(update.latestSequence))) after = Math.max(after, Number(update.latestSequence));
+      safeTaskRunArtifacts(update.artifacts).forEach((artifact) => {
+        const index = latestArtifacts.findIndex((candidate) => candidate.id === artifact.id);
+        if (index < 0) latestArtifacts.push(artifact); else latestArtifacts[index] = artifact;
+      });
+    };
     const poll = async () => {
-      const key = readTaskRunKey(admission.id); if (!key) return;
-      const headers = { 'X-Small-Yuki-Run-Key': key };
+      if (polling || streamStopped) return;
+      polling = true;
+      const headers = headersFor();
+      if (!headers) { polling = false; return; }
       try {
         const [snapshot, events] = await Promise.all([
-          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}`, { headers }),
-          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/events?after=${encodeURIComponent(after)}`, { headers })
+          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/progress`, { headers }),
+          requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/progress/events?after=${encodeURIComponent(after)}`, { headers })
         ]);
-        if (Array.isArray(events) && events.length) {
-          latestEvents = latestEvents.concat(events);
-          after = latestEvents.reduce((maximum, event) => Math.max(maximum, Number(event?.sequence) || 0), after);
+        if (snapshot?.formatId === 'task-run-progress/v1' || Array.isArray(snapshot?.stages)) applyStreamUpdate(snapshot);
+        else latestSnapshot = snapshot;
+        if (Array.isArray(events)) {
+          events.forEach((event) => {
+            if (event?.formatId === 'task-run-progress/v1' || event?.stage) applyStreamUpdate(event);
+            else mergeEvent(event);
+          });
         }
-        renderTaskRunTimeline(timeline, snapshot, latestEvents);
-        if (!isTerminalTaskRun(snapshot?.status)) {
-          window.setTimeout(poll, 700);
-        } else if (typeof onArtifact === 'function') {
-          // The answer itself is intentionally not included in snapshots/events. Fetch it only after this tab proves
-          // possession of the same opaque capability key used for the timeline.
-          try {
-            const artifact = await requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/result`, { headers });
-            onArtifact(artifact, snapshot);
-          } catch {
-            onArtifact(null, snapshot);
-          }
-          forgetPendingTaskRun(admission.run.chatId, admission.id);
-        }
+        renderLatest();
+        if (!isTerminalTaskRun(latestSnapshot?.status) && !streamStopped) window.setTimeout(poll, 700);
       } catch {
         const notice = document.createElement('p'); notice.className = 'task-run-unavailable';
         notice.textContent = 'Текущий статус локального конвейера больше недоступен.';
         timeline.content.append(notice);
+      } finally {
+        polling = false;
       }
     };
-    rememberPendingTaskRun(admission.run.chatId, admission.id);
-    void poll();
+    const consumeTaskRunStream = async () => {
+      const headers = headersFor();
+      if (!headers || streamStopped || !window.ReadableStream || !window.TextDecoder) return false;
+      const response = await fetch(`/api/task-runs/${encodeURIComponent(admission.id)}/stream?after=${encodeURIComponent(after)}`, {
+        headers: { ...headers, Accept: 'text/event-stream' }, cache: 'no-store'
+      });
+      if (!response.ok || !response.body) return false;
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const processFrame = (frame) => {
+        const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
+        if (!data) return;
+        try { applyStreamUpdate(JSON.parse(data)); renderLatest(); } catch { /* A malformed transient event is ignored; reconnect/fallback follows. */ }
+      };
+      while (!streamStopped) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        let boundary;
+        while ((boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary).replace(/^\r?\n\r?\n/, '');
+          processFrame(frame);
+        }
+      }
+      return true;
+    };
+    const streamOrPoll = async () => {
+      try {
+        // An admission has an internal snapshot which may carry numeric enums or request-derived labels.
+        // Always establish the content-free v1 base state before subscribing to its delta stream.
+        const headers = headersFor();
+        if (!headers) return;
+        applyStreamUpdate(await requestJson(`/api/task-runs/${encodeURIComponent(admission.id)}/progress`, { headers }));
+        renderLatest();
+        const connected = await consumeTaskRunStream();
+        if (streamStopped || isTerminalTaskRun(latestSnapshot?.status)) return;
+        if (!connected) { void poll(); return; }
+        reconnectAttempts += 1;
+        window.setTimeout(() => void streamOrPoll(), Math.min(2000, 250 * reconnectAttempts));
+      } catch {
+        // Older Control bundles do not expose SSE. The protected delta endpoint
+        // remains the compatibility path and continues to update the same UI.
+        void poll();
+      }
+    };
+    renderLatest();
+    void streamOrPoll();
   };
 
   const hasOwnValue = (value, property) => value && Object.prototype.hasOwnProperty.call(value, property);
@@ -633,7 +1225,7 @@
     run.content.replaceChildren();
     if (state === 'running' || state === 'queued') {
       setChatMascotState('thinking');
-      run.details.open = true;
+      // Progress is readable in the summary; detailed stages open only at the user's request.
       run.details.classList.remove('is-failed');
       run.title.textContent = 'Yuki обрабатывает запрос';
       run.status.className = 'chat-run-indicator is-pending';
@@ -652,6 +1244,12 @@
     }
 
     const decomposition = normalizeDecomposition(response);
+    // A direct answer has no process to inspect. Keep partial/failed runs and actual stage evidence visible.
+    run.item.hidden = state === 'completed' && !isExplicitlyTruncated(response) && !subchats?.length && !decomposition && !timeline;
+    if (run.item.hidden) {
+      setChatMascotState('completed');
+      return;
+    }
     if (decomposition?.unable || decomposition?.localCapability === false) setChatMascotState('unable');
     else if (decomposition?.isComplex === true) setChatMascotState('complex');
     else setChatMascotState('completed');
@@ -691,16 +1289,21 @@
     appendDecompositionStatus(run, response);
   };
 
+  /** Publishes a terminal artifact into its own progress row, never treating it as the row itself. */
   const finishTaskRun = (run, artifact, snapshot) => {
     if (artifact?.message) {
       const assistantMessage = appendMessage('assistant', artifact.message);
+      workspaceProjects?.appendReceipt(assistantMessage, artifact.workspaceProject);
+      appendSlidePreview(assistantMessage, artifact.icons);
+      appendIconPreviews(assistantMessage, artifact.icons);
+      appendMermaidMetadata(assistantMessage, artifact.mermaid);
       appendChatAttachments(assistantMessage, artifact);
       appendResponseTruncation(assistantMessage, artifact);
       appendResponseCompletion(assistantMessage, artifact);
-      updateChatRunStatus(run, String(snapshot?.status || '').toLowerCase() === 'complete' ? 'completed' : 'partial', artifact.subchats, artifact);
+      updateChatRunStatus(run, normalizeTaskRunStatus(snapshot?.status) === 'complete' ? 'completed' : 'partial', artifact.subchats, artifact);
       if (artifact.context) renderChatContextBudget(artifact.context);
     } else {
-      updateChatRunStatus(run, String(snapshot?.status || '').toLowerCase() === 'partial' ? 'partial' : 'failed');
+      updateChatRunStatus(run, normalizeTaskRunStatus(snapshot?.status) === 'partial' ? 'partial' : 'failed');
     }
     chatTranscriptScroll.followLatest();
   };
@@ -882,9 +1485,12 @@
   };
 
   const clearChatContextBudget = () => {
+    chatContextAbort?.abort(); ++chatContextRequestSequence;
+    window.clearTimeout(chatContextPreviewTimer);
     document.getElementById('chat-context-budget').hidden = true;
   };
 
+  /** Shows estimated input usage as a short percent; exact counts and uncertainty remain in the disclosure. */
   const renderChatContextBudget = (context) => {
     const section = document.getElementById('chat-context-budget');
     const summary = document.getElementById('chat-context-budget-summary');
@@ -907,9 +1513,13 @@
     const remaining = Number(context.remainingInputTokensEstimate);
 
     section.hidden = false;
-    summary.textContent = hasNumbers
-      ? `${format.format(used)} / ${format.format(budget)} · ${percent}%`
+    const detail = hasNumbers
+      ? `${format.format(used)} / ${format.format(budget)} токенов оценочного входа · ${percent}%`
       : 'Сервер не предоставил числовую оценку контекстного бюджета.';
+    summary.textContent = hasNumbers ? `${percent}%` : 'Нет оценки';
+    summary.title = detail;
+    document.getElementById('chat-context-budget-detail').textContent = detail;
+    meter.setAttribute('aria-valuetext', detail);
     meter.setAttribute('aria-valuenow', String(percent));
     fill.style.width = `${percent}%`;
     meter.classList.toggle('is-warning', percent >= 70);
@@ -917,7 +1527,7 @@
 
     const serverNotice = typeof context.notice === 'string' ? context.notice.trim() : '';
     const historyNotice = context.historyIsAutomaticallySentToModel === false
-      ? 'История этой сессии не отправляется модели автоматически: в текущем запросе передаётся только новое сообщение.'
+      ? (workspaceProjects?.getSelectedId() ? 'История чата не добавлена; контекст выбранной папки учитывается отдельно.' : 'История этой сессии не отправляется модели автоматически: в текущем запросе передаётся только новое сообщение.')
       : 'Это оценка, а не подтверждение состава model request.';
     let advice;
     if (context.requiresCompression === true || percent >= 90) {
@@ -959,7 +1569,11 @@
     chatTranscriptScroll.restoreAfterRefresh(scrollBeforeRefresh);
   };
 
+  /** Filters visible rows while keeping selected chat identity independent of the search result. */
   const renderChatSessions = () => {
+    const selected = chatSessions.find(session => getChatSessionId(session) === selectedChatSessionId);
+    document.getElementById('chat-form').dataset.chatTitle = selected ? getChatSessionTitle(selected) : 'Новый чат';
+    window.dispatchEvent(new Event('small-yuki:chat-context'));
     const list = document.getElementById('chat-session-list');
     list.replaceChildren();
     if (!chatSessions.length) {
@@ -970,7 +1584,12 @@
       return;
     }
 
-    chatSessions.forEach((session) => {
+    const query = (document.getElementById('chat-session-search')?.value ?? '').trim().toLocaleLowerCase();
+    const visibleSessions = chatSessions.filter(session => getChatSessionTitle(session).toLocaleLowerCase().includes(query));
+    if (!visibleSessions.length) {
+      const empty = document.createElement('li'); empty.className = 'chat-session-empty'; empty.textContent = 'Чаты не найдены'; list.append(empty);
+    }
+    visibleSessions.forEach((session) => {
       const id = getChatSessionId(session);
       if (!id) return;
       const item = document.createElement('li');
@@ -980,6 +1599,7 @@
       select.className = 'chat-session-select';
       select.setAttribute('aria-pressed', String(id === selectedChatSessionId));
       select.textContent = getChatSessionTitle(session);
+      select.title = getChatSessionTitle(session);
       select.addEventListener('click', () => selectChatSession(id));
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -995,9 +1615,11 @@
   const loadChatContextBudget = async (chatId, pendingMessage = '') => {
     if (!chatId) return clearChatContextBudget();
     const requestSequence = ++chatContextRequestSequence;
+    chatContextAbort?.abort();
+    const controller = new AbortController(); chatContextAbort = controller;
     const suffix = pendingMessage ? `?message=${encodeURIComponent(pendingMessage)}` : '';
     try {
-      const context = await requestJson(`/api/chats/${encodeURIComponent(chatId)}/context${suffix}`);
+      const context = await requestJson(`/api/chats/${encodeURIComponent(chatId)}/context${suffix}`, { signal: controller.signal });
       if (requestSequence === chatContextRequestSequence && chatId === selectedChatSessionId) renderChatContextBudget(context);
     } catch {
       if (requestSequence === chatContextRequestSequence) clearChatContextBudget();
@@ -1016,34 +1638,53 @@
 
   const selectChatSession = async (chatId, options = {}) => {
     if (!chatId || chatSessionsAvailable !== true) return;
+    const selectionGeneration = ++chatSelectionGeneration;
     selectedChatSessionId = chatId;
+    chatDrafts?.select(chatId);
+    ++chatDraftRevision;
     renderChatSessions();
     setChatSessionsFeedback('Открываю чат…');
     try {
       const chat = await requestJson(`/api/chats/${encodeURIComponent(chatId)}`);
+      if (selectionGeneration !== chatSelectionGeneration || chatId !== selectedChatSessionId || currentRoute !== 'chat') return;
       renderChatSessionMessages(chat, { preserveScroll: options.preserveScroll === true });
-      await loadChatContextBudget(chatId);
+      await loadChatContextBudget(chatId, document.getElementById('chat-input').value);
+      if (selectionGeneration !== chatSelectionGeneration || chatId !== selectedChatSessionId || currentRoute !== 'chat') return;
       restorePendingTaskRun(chatId);
       setChatSessionsFeedback('');
     } catch (error) {
-      if (!options.silent) setChatSessionsFeedback(`Не удалось открыть чат: ${error.message}`);
+      if (selectionGeneration === chatSelectionGeneration && chatId === selectedChatSessionId && !options.silent) setChatSessionsFeedback(`Не удалось открыть чат: ${error.message}`);
     }
   };
 
+  /** Restored success reloads persisted history once, avoiding a duplicate answer after reconnect. */
   const restorePendingTaskRun = (chatId) => {
     const id = chatId ? (() => { try { return window.sessionStorage.getItem(taskRunPendingKeyName(chatId)); } catch { return null; } })() : null;
     const key = id ? readTaskRunKey(id) : null;
     if (!id || !key || document.querySelector(`[data-task-run-id="${CSS.escape(id)}"]`)) return;
     const run = createChatRunStatus();
     updateChatRunStatus(run, 'running');
-    attachTaskRunTimeline(run, { taskRun: { run: { id, chatId, status: 'running', events: [] }, capabilityKey: key } }, finishTaskRun);
+    attachTaskRunTimeline(run, { taskRun: { run: { id, chatId, status: 'running', events: [] }, capabilityKey: key } }, (artifact, snapshot) => {
+      if (artifact?.message) {
+        forgetPendingTaskRun(chatId, id);
+        void selectChatSession(chatId, { preserveScroll: true, silent: true });
+      } else finishTaskRun(run, artifact, snapshot);
+    });
     run.details.dataset.taskRunId = id;
   };
 
   const loadChatSessions = async (options = {}) => {
     const container = document.getElementById('chat-sessions');
+    const scopeGeneration = chatSelectionGeneration;
+    const projectId = workspaceProjects?.getSelectedId();
     try {
-      const response = await requestJson('/api/chats');
+      if (projectId && !workspaceProjects.canListChats()) {
+        chatSessionsAvailable = true; chatSessions = []; selectedChatSessionId = null;
+        container.hidden = false; renderChatSessions(); clearChatContextBudget(); renderChatSessionMessages({ messages: [] });
+        setChatSessionsFeedback('Проект недоступен. Обновите каталог проектов.'); return true;
+      }
+      const response = await requestJson(projectId ? `/api/chats?projectId=${encodeURIComponent(projectId)}` : '/api/chats');
+      if (scopeGeneration !== chatSelectionGeneration || (workspaceProjects?.getSelectedId() ?? null) !== (projectId ?? null)) return true;
       chatSessionsAvailable = true;
       chatSessions = getChatSessions(response).filter((session) => getChatSessionId(session));
       container.hidden = false;
@@ -1061,6 +1702,7 @@
       }
       return true;
     } catch (error) {
+      if (scopeGeneration !== chatSelectionGeneration || (workspaceProjects?.getSelectedId() ?? null) !== (projectId ?? null)) return true;
       // Do not mistake a transient request failure for an unavailable feature.
       // Keeping the control available lets the user create a new session or
       // refresh the list once the local server is reachable again.
@@ -1079,11 +1721,18 @@
     button.disabled = true;
     setChatSessionsFeedback('Создаю новый чат…');
     try {
-      const created = await requestJson('/api/chats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (workspaceProjects && !workspaceProjects.canSubmit()) throw new Error('Проект недоступен или находится в архиве.');
+      const projectId = workspaceProjects?.getSelectedId();
+      const selectionGeneration = chatSelectionGeneration;
+      const created = await requestJson('/api/chats', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: projectId ? JSON.stringify({ projectId }) : '{}' });
+      if (selectionGeneration !== chatSelectionGeneration || (workspaceProjects?.getSelectedId() ?? null) !== (projectId ?? null)) return;
       const chat = created?.chat ?? created;
       const id = getChatSessionId(chat);
       if (!id) throw new Error('API не вернул идентификатор нового чата.');
+      ++chatSelectionGeneration;
       selectedChatSessionId = id;
+      chatDrafts?.select(id);
       // POST already returned the durable session. Show it immediately so a
       // temporary list refresh cannot make a successfully created chat vanish.
       const localSession = {
@@ -1122,6 +1771,7 @@
     button.disabled = true;
     try {
       await requestJson(`/api/chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' });
+      chatDrafts?.remove(chatId);
       if (selectedChatSessionId === chatId) selectedChatSessionId = null;
       chatSessionPendingDeletionId = null;
       document.getElementById('delete-chat-session-dialog').close();
@@ -1171,6 +1821,9 @@
       const time = document.createElement('time');
       time.textContent = formatTime(entry.createdAt);
       details.append(summary, output, time);
+      appendHistoryProcess(details, entry.process);
+      const historicalIcons = toHistoryIconGeneration(entry.icons);
+      if (historicalIcons) appendIconPreviews(details, historicalIcons);
       if (entry.outputTruncated) {
         const note = document.createElement('p');
         note.className = 'response-truncation';
@@ -1180,6 +1833,52 @@
       item.append(details);
       list.append(item);
     });
+  };
+
+  const toHistoryIconGeneration = (icons) => {
+    const variants = Array.isArray(icons?.variants) ? icons.variants : [];
+    if (variants.length < 2 || variants.length > 3) return null;
+    const encoded = variants.map((variant) => {
+      if (typeof variant?.svg !== 'string' || !variant.svg.startsWith('<svg') || variant.svg.length > 80_000) return null;
+      const bytes = new TextEncoder().encode(variant.svg);
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      return { ...variant, previewDataUri: `data:image/svg+xml;base64,${btoa(binary)}` };
+    });
+    return encoded.every(Boolean) ? { variants: encoded, profileId: icons.profileId || 'minimal' } : null;
+  };
+
+  const appendHistoryProcess = (container, process) => {
+    if (!process || process.formatId !== 'interaction-process/v1' || !Array.isArray(process.stages)) return;
+    const section = document.createElement('section');
+    section.className = 'history-process';
+    const heading = document.createElement('strong'); heading.textContent = 'Процесс выполнения';
+    const coverage = process.coverage && typeof process.coverage === 'object' ? process.coverage : {};
+    const accounting = document.createElement('p'); accounting.className = 'muted';
+    accounting.textContent = `Статус: ${taskRunStatusLabel(process.status)}. Этапов: ${Number(coverage.planned) || process.stages.length}; готово: ${Number(coverage.completed) || 0}.`;
+    const stages = document.createElement('ol'); stages.className = 'task-run-unit-list';
+    process.stages.forEach((stage, index) => {
+      const item = document.createElement('li'); item.className = `task-run-stage is-${stageStatusClass(stage?.status)}`;
+      const label = document.createElement('strong'); label.textContent = typeof stage?.label === 'string' ? stage.label : `Этап ${index + 1}`;
+      const status = document.createElement('span'); status.textContent = taskRunUnitStatusLabel(stage?.status);
+      item.append(label, status); stages.append(item);
+    });
+    section.append(heading, accounting, stages);
+    const subtasks = Array.isArray(process.subtasks) ? process.subtasks : [];
+    if (subtasks.length) {
+      const subtaskHeading = document.createElement('strong'); subtaskHeading.textContent = 'Подзадачи';
+      const list = document.createElement('ul'); list.className = 'task-run-artifact-list';
+      subtasks.forEach((subtask, index) => { const item = document.createElement('li'); item.textContent = `${typeof subtask?.label === 'string' ? subtask.label : `Подзадача ${index + 1}`} — ${taskRunUnitStatusLabel(subtask?.status)}`; list.append(item); });
+      section.append(subtaskHeading, list);
+    }
+    const artifacts = safeTaskRunArtifacts(process.artifacts).filter((artifact) => artifact.available === true || artifact.status === 'available');
+    if (artifacts.length) {
+      const artifactHeading = document.createElement('strong'); artifactHeading.textContent = 'Артефакты процесса';
+      const list = document.createElement('ul'); list.className = 'task-run-artifact-list';
+      artifacts.forEach((artifact) => { const item = document.createElement('li'); item.className = 'is-available'; item.textContent = artifact.label; list.append(item); });
+      section.append(artifactHeading, list);
+    }
+    container.append(section);
   };
 
   const loadHistory = async () => {
@@ -1297,6 +1996,195 @@
     }
   };
 
+  const setIconProfilesFeedback = (message, isError = false) => {
+    const feedback = document.getElementById('icon-profiles-feedback');
+    feedback.textContent = message;
+    feedback.classList.toggle('form-feedback-error', isError);
+  };
+
+  const updateChatIconProfiles = (profiles) => {
+    const select = document.getElementById('chat-icon-profile');
+    const selected = select.value || 'minimal';
+    select.replaceChildren();
+    (Array.isArray(profiles) ? profiles : []).forEach((profile) => {
+      const option = document.createElement('option');
+      option.value = profile.id;
+      option.textContent = profile.name || profile.id;
+      select.append(option);
+    });
+    select.value = [...select.options].some((option) => option.value === selected) ? selected : 'minimal';
+    revealRelevantIconOptions();
+  };
+
+  const createIconProfileEditor = (profile = {}, isBuiltIn = false) => {
+    const editor = document.createElement('fieldset');
+    editor.className = 'icon-profile-editor';
+    editor.dataset.iconProfile = '';
+    editor.dataset.builtIn = isBuiltIn ? 'true' : 'false';
+    const legend = document.createElement('legend');
+    legend.textContent = isBuiltIn ? `Встроенный: ${profile.name || profile.id}` : 'Пользовательский профиль';
+    const makeInput = (field, label, value, options = {}) => {
+      const wrapper = document.createElement('label');
+      wrapper.className = 'icon-profile-field';
+      const title = document.createElement('span');
+      title.textContent = label;
+      const input = document.createElement(options.select ? 'select' : 'input');
+      input.dataset.iconProfileField = field;
+      input.disabled = isBuiltIn;
+      if (options.select) {
+        options.select.forEach(([id, text]) => {
+          const option = document.createElement('option'); option.value = id; option.textContent = text; input.append(option);
+        });
+        input.value = value || options.select[0][0];
+      } else {
+        input.type = options.type || 'text'; input.value = value ?? ''; input.maxLength = options.maxLength || 48;
+        if (options.min !== undefined) input.min = String(options.min);
+        if (options.max !== undefined) input.max = String(options.max);
+        if (options.step !== undefined) input.step = String(options.step);
+      }
+      wrapper.append(title, input);
+      return wrapper;
+    };
+    editor.append(legend,
+      makeInput('id', 'ID', profile.id, { maxLength: 32 }),
+      makeInput('name', 'Название', profile.name, { maxLength: 48 }),
+      makeInput('palette', 'Палитра', profile.palette, { select: [['mono', 'Монохром'], ['ocean', 'Океан'], ['sunset', 'Закат']] }),
+      makeInput('strokeWidth', 'Линия', profile.strokeWidth ?? 2, { type: 'number', min: 1, max: 8, step: 1 }));
+    const rounded = document.createElement('label');
+    rounded.className = 'toggle icon-profile-rounded';
+    const check = document.createElement('input');
+    check.type = 'checkbox'; check.dataset.iconProfileField = 'rounded'; check.checked = profile.rounded === true; check.disabled = isBuiltIn;
+    const copy = document.createElement('span'); copy.textContent = 'Скруглённые углы';
+    rounded.append(check, copy); editor.append(rounded);
+    if (!isBuiltIn) {
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'button button-danger button-small'; remove.textContent = 'Удалить';
+      remove.addEventListener('click', () => { editor.remove(); setIconProfilesFeedback('Изменение не сохранено. Нажмите «Сохранить профили».'); });
+      editor.append(remove);
+    }
+    return editor;
+  };
+
+  const renderIconProfiles = (profiles) => {
+    const list = document.getElementById('icon-profiles-list');
+    list.replaceChildren();
+    const values = Array.isArray(profiles) ? profiles : [];
+    values.filter((profile) => profile.isBuiltIn === true).forEach((profile) => list.append(createIconProfileEditor(profile, true)));
+    values.filter((profile) => profile.isBuiltIn !== true).forEach((profile) => list.append(createIconProfileEditor(profile)));
+    updateChatIconProfiles(values);
+  };
+
+  const loadIconProfiles = async () => {
+    try {
+      const snapshot = await requestJson('/api/icon-style-profiles');
+      iconProfilesConfiguration = { revision: snapshot?.revision || null, maxCustomProfiles: snapshot?.maxCustomProfiles || 20 };
+      renderIconProfiles(snapshot?.profiles);
+      setIconProfilesFeedback('');
+    } catch (error) {
+      renderIconProfiles([{ id: 'minimal', name: 'Минималистичный', isBuiltIn: true, palette: 'mono', strokeWidth: 2, rounded: false }]);
+      setIconProfilesFeedback(`Не удалось прочитать профили: ${error.message}`, true);
+    }
+  };
+
+  const setSelfLearningSkillsFeedback = (text, isError = false) => {
+    const feedback = document.getElementById('self-learning-skills-feedback');
+    if (!feedback) return;
+    feedback.textContent = text;
+    feedback.classList.toggle('is-error', isError);
+  };
+
+  const selfLearningSkillsState = { revision: null, usageRevision: null };
+
+  const formatSkillUsage = (skill) => {
+    const count = Number(skill.useCount || 0);
+    const lastUsed = skill.lastUsedAtUtc ? new Date(skill.lastUsedAtUtc).toLocaleString('ru-RU') : 'ещё не использовался';
+    return `Использований: ${count}. Последний раз: ${lastUsed}.`;
+  };
+
+  const deleteSelfLearningSkill = async (skillId) => {
+    if (!window.confirm(`Удалить навык «${skillId}»? Это действие необратимо.`)) return;
+    setSelfLearningSkillsFeedback('Удаляю навык…');
+    try {
+      const query = selfLearningSkillsState.revision ? `?expectedRevision=${encodeURIComponent(selfLearningSkillsState.revision)}` : '';
+      const snapshot = await requestJson(`/api/self-learning-skills/${encodeURIComponent(skillId)}${query}`, { method: 'DELETE' });
+      renderSelfLearningSkills(snapshot);
+      setSelfLearningSkillsFeedback(`Навык «${skillId}» удалён.`);
+    } catch (error) {
+      setSelfLearningSkillsFeedback(`Не удалось удалить навык: ${error.message}`, true);
+    }
+  };
+
+  const renderSelfLearningSkills = (snapshot) => {
+    selfLearningSkillsState.revision = snapshot?.revision || null;
+    selfLearningSkillsState.usageRevision = snapshot?.usageRevision || null;
+    const list = document.getElementById('self-learning-skills-list');
+    if (!list) return;
+    list.replaceChildren();
+    const skills = Array.isArray(snapshot?.skills) ? snapshot.skills : [];
+    if (!skills.length) {
+      const empty = document.createElement('li');
+      empty.className = 'muted';
+      empty.textContent = 'Каталог навыков пуст.';
+      list.append(empty);
+      return;
+    }
+    skills.forEach((skill) => {
+      const item = document.createElement('li');
+      item.className = `self-learning-skill-card${skill.isSelfLearned ? ' is-learned' : ''}`;
+      const header = document.createElement('header');
+      const title = document.createElement('h3');
+      title.textContent = skill.title || skill.id;
+      const badge = document.createElement('span');
+      badge.className = `self-learning-skill-badge${skill.isSelfLearned ? ' is-learned' : ''}`;
+      badge.textContent = skill.isSelfLearned ? 'самообучение' : 'встроенный';
+      header.append(title, badge);
+      const description = document.createElement('p');
+      description.textContent = `${skill.description || ''} (${skill.kind || 'prompt'})`;
+      const usage = document.createElement('p');
+      usage.className = 'self-learning-skill-usage';
+      usage.textContent = formatSkillUsage(skill);
+      const triggers = document.createElement('ul');
+      triggers.className = 'self-learning-skill-triggers';
+      (Array.isArray(skill.triggerPhrases) ? skill.triggerPhrases : []).forEach((phrase) => {
+        const trigger = document.createElement('li');
+        trigger.textContent = phrase;
+        triggers.append(trigger);
+      });
+      const actions = document.createElement('div');
+      actions.className = 'self-learning-skill-actions';
+      if (skill.isSelfLearned) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'button button-danger button-small';
+        remove.textContent = 'Удалить';
+        remove.addEventListener('click', () => deleteSelfLearningSkill(skill.id));
+        actions.append(remove);
+      }
+      item.append(header, description, usage, triggers, actions);
+      list.append(item);
+    });
+    setSelfLearningSkillsFeedback(
+      `Встроенные: ${snapshot?.builtinSkillsDirectory || '—'}. Самообучение: ${snapshot?.selfLearningSkillsDirectory || '—'}. Навыков: ${skills.length}.`
+    );
+  };
+
+  const loadSelfLearningSkills = async () => {
+    try {
+      const snapshot = await requestJson('/api/self-learning-skills');
+      renderSelfLearningSkills(snapshot);
+    } catch (error) {
+      renderSelfLearningSkills({ skills: [] });
+      setSelfLearningSkillsFeedback(`Не удалось прочитать навыки самообучения: ${error.message}`, true);
+    }
+  };
+
+  const readCustomIconProfiles = () => [...document.querySelectorAll('[data-icon-profile]')]
+    .filter((editor) => editor.dataset.builtIn !== 'true')
+    .map((editor) => {
+      const field = (name) => editor.querySelector(`[data-icon-profile-field="${name}"]`);
+      return { id: field('id').value.trim(), name: field('name').value.trim(), palette: field('palette').value, strokeWidth: Number(field('strokeWidth').value), rounded: field('rounded').checked };
+    });
+
   const readOptionalJson = async (url) => {
     try {
       return { available: true, value: await requestJson(url) };
@@ -1412,6 +2300,20 @@
 
   const getSimpleAppFiles = (proposal) => Array.isArray(proposal.files) ? proposal.files : Array.isArray(proposal.plannedFiles) ? proposal.plannedFiles : [];
 
+  /** Offers the existing protected file preview; a chat response never applies files by itself. */
+  const appendMcpWorkflowPreview = (message, workflow) => {
+    if (!workflow?.proposal) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button button-secondary';
+    button.textContent = 'Посмотреть файлы сайта';
+    button.addEventListener('click', async () => {
+      await showRoute('builder', true, true);
+      renderSimpleAppProposal(workflow.proposal);
+    });
+    message.append(button);
+  };
+
   const renderSimpleAppProposal = (proposal) => {
     currentSimpleAppProposal = proposal;
     const panel = document.getElementById('simple-app-proposal');
@@ -1423,7 +2325,8 @@
     panel.hidden = false;
     status.className = 'status-badge status-badge-neutral';
     status.textContent = 'Ожидает подтверждения';
-    summary.textContent = proposal.summary || proposal.description || 'Yuki подготовил план файлов. Проверьте его до записи.';
+    summary.textContent = (proposal.summary || proposal.description || 'Yuki подготовил план файлов. Проверьте его до записи.') +
+      (proposal.workspaceRoot ? ` Папка рабочего проекта: ${proposal.workspaceRoot}` : '');
     warnings.replaceChildren();
     (Array.isArray(proposal.warnings) ? proposal.warnings : []).forEach((warning) => {
       const item = document.createElement('li');
@@ -1461,7 +2364,7 @@
     }
     checkbox.checked = false;
     document.getElementById('apply-simple-app').disabled = true;
-    panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    panel.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   const showSimpleAppApplyResult = (result) => {
@@ -1504,7 +2407,12 @@
       meta.textContent = `${message.role === 'user' ? 'Вы' : 'small-yuki'} · ${formatTime(message.createdAt)}`;
       const body = document.createElement('div');
       body.className = 'message-body';
-      body.textContent = message.content;
+      if (message.role === 'assistant') {
+        body.classList.add('is-markdown');
+        renderMarkdown(body, message.content);
+      } else {
+        body.textContent = message.content;
+      }
       item.append(meta, body);
       if (message.wasTruncated) appendResponseTruncation(item, message);
       appendResponseCompletion(item, message);
@@ -1552,7 +2460,7 @@
     checkbox.checked = false;
     document.getElementById('apply-project-revision').disabled = true;
     document.getElementById('project-revision-feedback').textContent = '';
-    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    panel.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   const showProject = (project) => {
@@ -1570,7 +2478,7 @@
     preview.href = project.previewUrl || '#';
     preview.hidden = !project.previewUrl;
     renderProjectMessages(project.messages);
-    detail.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    detail.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   const renderProjects = (projects) => {
@@ -1886,21 +2794,89 @@
     }
   };
 
+  /** Refreshes readiness and setup from one probe without repeating live-region announcements. */
   const updateHealth = async () => {
     const state = document.getElementById('runtime-state');
     try {
-      const health = await requestJson('/api/health');
+      const health = await requestJson('/api/runtime-status');
+      const setup = health.modelSetup;
+      window.SmallYukiModels?.update(health.modelSelection);
+      renderModelSetupBanner(setup);
       const queue = health.modelQueue;
-      state.classList.toggle('is-ready', health.llamaServerReachable);
-      state.classList.toggle('is-offline', !health.llamaServerReachable);
-      state.textContent = `${health.llamaServerReachable ? 'Модель готова' : 'llama-server не запущен'} · очередь ${queue.waiting}, активно ${queue.active}/${queue.limit}`;
+      const canChat = setup?.canChat ?? health.llamaServerReachable;
+      state.classList.toggle('is-ready', canChat);
+      state.classList.toggle('is-offline', !canChat);
+      const message = setup && !canChat
+        ? setup.message
+        : `${health.llamaServerReachable ? (health.modelSelection?.models?.find(model => model.id === health.modelSelection.activeId)?.name || 'Модель готова') : 'llama-server не запущен'} · очередь ${queue.waiting}, активно ${queue.active}/${queue.limit}`;
+      if (state.textContent !== message) state.textContent = message;
+      const sendButton = document.getElementById('send-message');
+      if (sendButton && sendButton.textContent === 'Отправить') sendButton.disabled = !canChat;
     } catch {
+      state.classList.remove('is-ready');
       state.classList.add('is-offline');
-      state.textContent = 'Статус runtime недоступен';
+      renderModelSetupBanner({ phase: 'Failed', canChat: false, message: 'Статус сервера модели недоступен. Проверьте запуск приложения.' });
+      const message = 'Статус runtime недоступен';
+      if (state.textContent !== message) state.textContent = message;
     }
   };
 
+  const renderModelSetupBanner = (setup) => {
+    window.SmallYukiModelSetup = setup;
+    window.SmallYukiModelLoader?.update(setup);
+    const banner = document.getElementById('model-setup-banner');
+    const title = document.getElementById('model-setup-banner-title');
+    const message = document.getElementById('model-setup-banner-message');
+    const progress = document.getElementById('model-setup-progress');
+    if (!banner || !title || !message || !progress) return;
+    if (!setup || setup.canChat) {
+      banner.hidden = true;
+      progress.hidden = true;
+      return;
+    }
+
+    banner.hidden = false;
+    let titleText = 'Подготовка локальной модели';
+    if (setup.phase === 'Downloading') titleText = `Скачиваю ${setup.fileName}`;
+    if (setup.phase === 'StartingServer') titleText = 'Модель запускается, подождите';
+    if (setup.phase === 'Failed' || setup.phase === 'MissingServer') titleText = 'Не удалось запустить модель';
+    if (title.textContent !== titleText) title.textContent = titleText;
+    if (message.textContent !== setup.message) message.textContent = setup.message;
+    if (setup.phase === 'Downloading' && setup.percentComplete != null) {
+      progress.hidden = false;
+      if (!progress.hasAttribute('value') || progress.value !== setup.percentComplete) progress.value = setup.percentComplete;
+      const progressText = `${setup.percentComplete}%`;
+      if (progress.textContent !== progressText) progress.textContent = progressText;
+    } else {
+      progress.hidden = true;
+      progress.removeAttribute('value');
+    }
+  };
+
+  const isSlideRequestText = (text) => /^\/slide\s+/i.test(text.trim()) || /^(?:можешь\s+)?(?:создай|создать|сделай|сгенерируй)\s+(?:слайд|slide)\b/i.test(text.trim());
+
+  const isIconRequestText = (text) => {
+    const trimmed = text.trim();
+    if (/^\/icon2?\s+/i.test(trimmed)) return true;
+    if (isSlideRequestText(trimmed)) return true;
+    return /^(?:можешь\s+)?(?:создай|создать|сгенерируй)\s+иконку(?:\s*[-:]\s*|\s+)/i.test(trimmed);
+  };
+
+  /** Reveal advanced icon controls when relevant without resetting their values or hiding a custom choice. */
+  const revealRelevantIconOptions = () => {
+    const input = document.getElementById('chat-input');
+    const profile = document.getElementById('chat-icon-profile');
+    const strict = document.getElementById('chat-icon-strict');
+    if (isIconRequestText(input.value) || (profile.value && profile.value !== 'minimal') || !strict.checked) {
+      document.getElementById('chat-icon-options').open = true;
+      document.getElementById('chat-composer-options').open = true;
+    }
+  };
+  document.getElementById('chat-icon-profile').addEventListener('change', revealRelevantIconOptions);
+  document.getElementById('chat-icon-strict').addEventListener('change', revealRelevantIconOptions);
+
   document.querySelectorAll('[data-route]').forEach((link) => link.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
     showRoute(link.dataset.route, true, true);
   }));
@@ -1913,29 +2889,81 @@
     event.preventDefault();
     const input = document.getElementById('chat-input');
     const button = document.getElementById('send-message');
+    // Native requestSubmit and keyboard shortcuts must respect the same busy/offline state as Send.
+    if (activeNormalChatRequest || button.disabled) return;
+    if (workspaceProjects && !workspaceProjects.canSubmit()) {
+      appendMessage('error', 'Проект недоступен или находится в архиве. Обновите каталог или восстановите проект.'); return;
+    }
     const message = input.value.trim();
     if (!message) return;
+    if (document.getElementById('chat-mode')?.value === 'fast' && !workspaceProjects?.getSelectedId()) {
+      if (!window.SmallYukiMiniAssistant) { appendMessage('error', 'Быстрый режим недоступен. Обновите страницу.'); return; }
+      const submittedChatId = selectedChatSessionId;
+      await window.SmallYukiMiniAssistant.submit(message, {
+        appendMessage, followLatest: () => chatTranscriptScroll.followLatest(), setState: setChatMascotState,
+        isCurrent: () => currentRoute === 'chat' && selectedChatSessionId === submittedChatId
+      });
+      return;
+    }
+    const requestToken = Symbol('normal-chat-request');
+    activeNormalChatRequest = requestToken;
+    const submittedChatId = selectedChatSessionId;
+    const submittedSelection = chatSelectionGeneration;
+    const submittedDraftRevision = chatDraftRevision;
+    const isCurrentSubmission = () => currentRoute === 'chat' && selectedChatSessionId === submittedChatId && chatSelectionGeneration === submittedSelection;
     appendMessage('user', message);
     const run = createChatRunStatus();
+    const isIconRequest = isIconRequestText(message);
+    if (isIconRequest) run.description.textContent = isSlideRequestText(message)
+      ? 'слайд: текст, иконка и SVG-компоновка'
+      : 'генерация иконки: декомпозиция и SVG-варианты';
     chatTranscriptScroll.followLatest();
-    input.value = '';
+    if (chatDrafts) chatDrafts.clear(); else input.value = '';
     input.focus();
     button.disabled = true;
     button.textContent = 'Думаю…';
     try {
       const chatId = chatSessionsAvailable === true ? selectedChatSessionId : null;
+      const iconProfileId = document.getElementById('chat-icon-profile').value || 'minimal';
+      const payload = { message, iconProfileId };
+      if (chatId) payload.chatId = chatId;
+      if (workspaceProjects?.getSelectedId()) payload.projectId = workspaceProjects.getSelectedId();
+      if (isIconRequest) {
+        payload.iconVariantCount = message.trimStart().toLowerCase().startsWith('/icon2 ') || isSlideRequestText(message) ? 2 : 3;
+        payload.iconStrictSilhouette = document.getElementById('chat-icon-strict')?.checked !== false;
+      }
       const response = await requestJson('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(chatId ? { message, chatId } : { message })
+        body: JSON.stringify(payload)
       });
       const admission = getTaskRunAdmission(response);
+      if (admission) retainTaskRunAdmission(admission);
+      if (!isCurrentSubmission()) {
+        if (admission) {
+          // Refresh can replace the row before admission arrives; attach a current owner to the retained receipt.
+          run.details.closest('.message')?.remove();
+          if (currentRoute === 'chat' && admission.run.chatId === selectedChatSessionId)
+            restorePendingTaskRun(admission.run.chatId);
+        } else {
+          // A direct answer may finish after Refresh too. Re-read persisted history instead of appending to a replaced transcript.
+          const responseChatId = response.chatId ?? response.sessionId;
+          if (currentRoute === 'chat' && responseChatId === selectedChatSessionId)
+            await selectChatSession(responseChatId, { preserveScroll: true, silent: true });
+        }
+        return;
+      }
       if (admission) {
         updateChatRunStatus(run, 'running', [], response);
-        attachTaskRunTimeline(run, response, finishTaskRun);
+        attachTaskRunTimeline(run, response, (artifact, snapshot) => finishTaskRun(run, artifact, snapshot));
         chatTranscriptScroll.followLatest();
       } else {
         const assistantMessage = appendMessage('assistant', response.message);
+        appendMcpWorkflowPreview(assistantMessage, response.mcpWorkflow);
+        workspaceProjects?.appendReceipt(assistantMessage, response.workspaceProject);
+        appendSlidePreview(assistantMessage, response.icons);
+        appendIconPreviews(assistantMessage, response.icons);
+        appendMermaidMetadata(assistantMessage, response.mermaid);
         appendChatAttachments(assistantMessage, response);
         appendResponseTruncation(assistantMessage, response);
         appendResponseCompletion(assistantMessage, response);
@@ -1947,26 +2975,32 @@
       const responseChatId = response.chatId ?? response.sessionId;
       if (chatSessionsAvailable === true && responseChatId) {
         selectedChatSessionId = responseChatId;
+        chatDrafts?.bind(responseChatId);
         await loadChatSessions();
       }
     } catch (error) {
+      if (!isCurrentSubmission()) return;
+      if (input.value === '' && chatDraftRevision === submittedDraftRevision) input.value = message;
       updateChatRunStatus(run, 'failed');
       appendMessage('error', error.message);
       chatTranscriptScroll.followLatest();
     } finally {
-      button.disabled = false;
-      button.textContent = 'Отправить';
-      updateHealth();
+      if (activeNormalChatRequest === requestToken) {
+        activeNormalChatRequest = null;
+        button.disabled = false;
+        button.textContent = 'Отправить';
+        scheduleHealthUpdate();
+      }
     }
   });
 
   document.getElementById('chat-input').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) document.getElementById('chat-form').requestSubmit();
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !document.getElementById('send-message').disabled) document.getElementById('chat-form').requestSubmit();
   });
   document.getElementById('refresh-chat').addEventListener('click', async () => {
-    if (!(await loadChatSessions({ refreshSelected: true }))) await loadHistory();
+    if (!(await loadChatSessions({ refreshSelected: true })) && !workspaceProjects?.getSelectedId()) await loadHistory();
   });
-  document.getElementById('chat-input').addEventListener('input', scheduleChatContextPreview);
+  document.getElementById('chat-input').addEventListener('input', () => { chatDraftRevision++; scheduleChatContextPreview(); revealRelevantIconOptions(); });
   document.getElementById('new-chat-session').addEventListener('click', createChatSession);
   document.getElementById('delete-chat-session-form').addEventListener('submit', async (event) => {
     if (event.submitter?.value !== 'delete') {
@@ -2047,6 +3081,7 @@
     }
   });
   document.getElementById('refresh-safe-configuration').addEventListener('click', loadSafeConfiguration);
+  document.getElementById('refresh-self-learning-skills')?.addEventListener('click', loadSelfLearningSkills);
   document.getElementById('fileWriteEnabled').addEventListener('change', updateFileWriteWarning);
   document.getElementById('policy-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -2092,6 +3127,39 @@
     }
   });
 
+  document.getElementById('add-icon-profile').addEventListener('click', () => {
+    const list = document.getElementById('icon-profiles-list');
+    const count = [...list.querySelectorAll('[data-icon-profile]')].filter((editor) => editor.dataset.builtIn !== 'true').length;
+    if (count >= iconProfilesConfiguration.maxCustomProfiles) {
+      setIconProfilesFeedback(`Можно добавить не более ${iconProfilesConfiguration.maxCustomProfiles} пользовательских профилей.`, true);
+      return;
+    }
+    const editor = createIconProfileEditor({ id: `style-${++iconProfileEditorSequence}`, name: 'Новый стиль', palette: 'mono', strokeWidth: 2, rounded: false });
+    list.append(editor);
+    editor.querySelector('[data-icon-profile-field="id"]').focus();
+    setIconProfilesFeedback('Новый профиль добавлен в черновик.');
+  });
+  document.getElementById('icon-profiles-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = event.submitter || document.querySelector('#icon-profiles-form button[type="submit"]');
+    try {
+      const profiles = readCustomIconProfiles();
+      button.disabled = true;
+      setIconProfilesFeedback('Сохраняю…');
+      const saved = await requestJson('/api/icon-style-profiles', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expectedRevision: iconProfilesConfiguration.revision, profiles })
+      });
+      iconProfilesConfiguration = { revision: saved?.revision || iconProfilesConfiguration.revision, maxCustomProfiles: saved?.maxCustomProfiles || iconProfilesConfiguration.maxCustomProfiles };
+      renderIconProfiles(saved?.profiles);
+      setIconProfilesFeedback('Профили стиля сохранены.');
+    } catch (error) {
+      setIconProfilesFeedback(`Профили не сохранены: ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   document.getElementById('refresh-mcp-configuration').addEventListener('click', async () => {
     await loadMcpClientStatus();
     await loadMcpConfiguration();
@@ -2118,18 +3186,43 @@
     }
   });
 
+  /** Removes only this form's local error associations after a corrected submission. */
+  const clearBuilderFieldErrors = () => {
+    for (const id of ['simple-app-name', 'simple-app-task']) {
+      document.getElementById(id).removeAttribute('aria-invalid');
+      document.getElementById(`${id}-error`).textContent = '';
+    }
+  };
+
+  /** Associates an actionable message with the first invalid input and focuses it. */
+  const showBuilderFieldError = (id, message) => {
+    const field = document.getElementById(id);
+    field.setAttribute('aria-invalid', 'true');
+    document.getElementById(`${id}-error`).textContent = message;
+    field.focus();
+    setSimpleAppFeedback(message, true);
+  };
+
+  for (const id of ['simple-app-name', 'simple-app-task']) {
+    document.getElementById(id).addEventListener('input', () => {
+      document.getElementById(id).removeAttribute('aria-invalid');
+      document.getElementById(`${id}-error`).textContent = '';
+    });
+  }
+
   document.getElementById('simple-app-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const projectName = document.getElementById('simple-app-name').value.trim();
     const appType = document.getElementById('simple-app-template').value;
     const task = document.getElementById('simple-app-task').value.trim();
     const button = document.getElementById('propose-simple-app');
+    clearBuilderFieldErrors();
     if (!/^[a-z][a-z0-9-]{0,47}$/.test(projectName) || projectName.includes('--')) {
-      setSimpleAppFeedback('Имя проекта: до 48 строчных латинских символов, цифр или дефисов; оно начинается с буквы и не содержит двойной дефис.', true);
+      showBuilderFieldError('simple-app-name', 'Имя проекта: до 48 строчных латинских символов, цифр или дефисов; оно начинается с буквы и не содержит двойной дефис.');
       return;
     }
     if (!task) {
-      setSimpleAppFeedback('Опишите задачу приложения.', true);
+      showBuilderFieldError('simple-app-task', 'Опишите задачу приложения.');
       return;
     }
     button.disabled = true;
@@ -2174,7 +3267,9 @@
     feedback.textContent = '';
     feedback.classList.remove('form-feedback-error');
     try {
-      const result = await requestJson('/api/simple-app/apply', {
+      const applyUrl = currentSimpleAppProposal.workspaceProjectId
+        ? `/api/workspace-projects/${encodeURIComponent(currentSimpleAppProposal.workspaceProjectId)}/app-plans/apply` : '/api/simple-app/apply';
+      const result = await requestJson(applyUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ proposalId: currentSimpleAppProposal.proposalId || currentSimpleAppProposal.id, approved: true })
@@ -2189,9 +3284,70 @@
     }
   });
 
+  const sessionDisclosure = document.getElementById('chat-session-disclosure');
+  const sessionNarrowMedia = window.matchMedia('(max-width: 760px)');
+  if (sessionNarrowMedia.matches) sessionDisclosure.open = false;
+  // A closed mobile disclosure must not become inaccessible when its summary hides on desktop.
+  sessionNarrowMedia.addEventListener('change', () => { if (!sessionNarrowMedia.matches) sessionDisclosure.open = true; });
+  sessionDisclosure.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && sessionDisclosure.open && sessionNarrowMedia.matches) {
+      sessionDisclosure.open = false;
+      sessionDisclosure.querySelector('summary').focus();
+      event.preventDefault();
+    }
+  });
+
+  workspaceProjects = window.SmallYukiWorkspaceProjects?.create({
+    requestJson,
+    onSelect: async (_projectId, openChat) => {
+      ++chatSelectionGeneration;
+      selectedChatSessionId = null;
+      chatSessions = [];
+      clearChatContextBudget();
+      renderChatSessionMessages({ messages: [] });
+      if (chatDrafts) chatDrafts.select('new:' + (_projectId ?? ''));
+      else document.getElementById('chat-input').value = '';
+      ++chatDraftRevision;
+      if (openChat) await showRoute('chat', true, true);
+      else if (currentRoute === 'chat') await loadChatSessions();
+    }
+  }) ?? null;
+
+  chatDrafts?.select('new:' + (workspaceProjects?.getSelectedId() ?? ''));
+  document.getElementById('chat-session-search')?.addEventListener('input', renderChatSessions);
   const initialRoute = getRoute();
   history.replaceState({ route: initialRoute }, '', window.location.href);
-  showRoute(initialRoute, false, true);
-  updateHealth();
-  window.setInterval(updateHealth, 10_000);
+  if (workspaceProjects) workspaceProjects.refresh().finally(() => showRoute(initialRoute, false, true));
+  else showRoute(initialRoute, false, true);
+  let healthTimer;
+  let healthInFlight = false;
+  let healthRefreshPending = false;
+
+  /** Suspends polling while hidden or minimized to the dot, and never overlaps probes. */
+  const scheduleHealthUpdate = () => {
+    window.clearTimeout(healthTimer);
+    if (document.hidden || document.body.dataset.nativeMode === 'dot') {
+      healthRefreshPending = false;
+      return;
+    }
+    if (healthInFlight) {
+      healthRefreshPending = true;
+      return;
+    }
+    healthInFlight = true;
+    updateHealth().finally(() => {
+      healthInFlight = false;
+      if (healthRefreshPending) {
+        healthRefreshPending = false;
+        scheduleHealthUpdate();
+        return;
+      }
+      if (document.hidden || document.body.dataset.nativeMode === 'dot') return;
+      const banner = document.getElementById('model-setup-banner');
+      healthTimer = window.setTimeout(scheduleHealthUpdate, banner && !banner.hidden ? 2_000 : 10_000);
+    });
+  };
+  document.addEventListener('visibilitychange', scheduleHealthUpdate);
+  window.addEventListener('small-yuki:presentation', scheduleHealthUpdate);
+  scheduleHealthUpdate();
 })();

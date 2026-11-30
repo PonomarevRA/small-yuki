@@ -1,0 +1,45 @@
+schema: agent-memory-kind-registry/v1
+version: 1
+area: conversation-runtime
+kind: outcome
+objects:
+  - id: conversation-runtime.outcome.prompt-skill-continuity
+    title: Preserve same-chat context through prompt skills and follow-ups
+    status: completed
+    summary: Prompt skills receive selected history; elliptical follow-ups retain the normal-chat topic and sequence through persistence.
+    path: prompt-skill-continuity.a2a.yaml
+    tags: [chat, context, skills, sequencing]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"
+  - id: conversation-runtime.outcome.atlas-scope-and-extractive-recall
+    title: Preserve confirmed Atlas scope and compact older same-chat turns
+    status: completed
+    summary: Confirmed Atlas navigation survives restart; older excerpts extend eight whole pairs without journal rewrites or cross-chat inheritance.
+    path: atlas-scope-and-extractive-recall.a2a.yaml
+    tags: [chat, context, atlas, compaction]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"
+  - id: conversation-runtime.outcome.caller-recipes-and-complete-skills
+    title: Bind caller recipes and preserve complete prompt-skill answers
+    status: completed
+    summary: Fresh Atlas caller queries override old formula topics; continuations retain full text and terminal metadata.
+    path: caller-recipes-and-complete-skills.a2a.yaml
+    tags: [chat, atlas, mcp, completion]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"
+  - id: conversation-runtime.outcome.model-selection
+    title: Persist verified local model selection and replace only owned llama processes
+    status: completed
+    summary: Settings choose installed 4B or 27B weights; verify before replacement and persist only after readiness.
+    path: model-selection.a2a.yaml
+    tags: [models, runtime, settings, persistence, lifecycle]
+    recorded: "2026-11-04"
+    updated: "2026-11-04"
+  - id: conversation-runtime.outcome.task-progress-separation
+    title: Keep task lifecycle separate from stage completion
+    status: completed
+    summary: Stage completion cannot finish a chat run; terminal events retain their status when newer than the snapshot.
+    path: task-progress-separation.a2a.yaml
+    tags: [chat, progress, lifecycle, sse, replay]
+    recorded: "2026-11-30"
+    updated: "2026-11-30"

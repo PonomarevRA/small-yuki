@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.bounded-mermaid-repair
+kind: outcome
+area: control-ui
+status: completed
+title: Repair Mermaid diagrams before returning them to Control
+summary: Mermaid candidates need a critic score above 85 after bounded repairs; exhaustion returns a safe flowchart.
+recorded: "2026-08-24"
+updated: "2026-08-24"
+tags: [chat, mermaid, validation, retry, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/MermaidDiagramService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/MermaidDiagramControl.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/MermaidMiniSkillTests.cs
+payload:
+  change: Added three bounded Mermaid repairs, strict critic acceptance above 85, and a deterministic valid fallback.
+  measurement: Mermaid and Markdown contract tests passed; solution build completed without warnings.
+  result: Parser-obvious dangling edges are rejected before Control rendering and browser errors stay local.
+  next_action: Keep repair feedback limited to host validation and bounded critic notes.

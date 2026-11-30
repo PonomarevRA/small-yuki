@@ -11,3 +11,19 @@ objects:
     tags: [extensions, typescript, mcp, bcs]
     recorded: "2026-08-13"
     updated: "2026-08-13"
+  - id: mcp-integration.outcome.bounded-read-workflows
+    title: Add target-pinned MCP read workflows to Yuki
+    status: completed
+    summary: Host recipes use Atlas, task data and addressed design guidance; source tests pass and installed activation remains separate.
+    path: bounded-read-workflows.a2a.yaml
+    tags: [mcp, read-grants, atlas, tasks, design]
+    recorded: "2026-10-30"
+    updated: "2026-10-30"
+  - id: mcp-integration.outcome.atlas-project-activation
+    title: Activate installed Atlas reads and natural project lookup
+    status: completed
+    summary: Exact project discovery and bounded code overview are activated with pinned read grants in the installed Yuki profile.
+    path: atlas-project-activation.a2a.yaml
+    tags: [mcp, atlas, activation, routing]
+    recorded: "2026-10-31"
+    updated: "2026-10-31"

@@ -5,12 +5,15 @@
 
 @media(max-width:760px) {
  .app-shell {
- grid-template-columns:1fr;
- grid-template-rows:60px auto 1fr
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:minmax(60px,auto) auto 1fr
  }
 .topbar {
- padding:0 18px
+ padding:8px 18px;
+ gap:12px
  }
+.topbar,.sidebar,.main-content { min-width:0; max-width:100%; }
+.runtime-state { min-width:0; overflow-wrap:anywhere; }
 .sidebar {
  border-right:0;
  border-bottom:1px solid var(--line);
@@ -18,7 +21,9 @@
  }
 .navigation {
  display:flex;
- overflow:auto;
+ flex-wrap:wrap;
+ min-width:0;
+ max-width:100%;
  gap:3px
  }
 .navigation a {
@@ -41,9 +46,12 @@
 .chat-panel {
  min-height:300px
  }
-.composer-footer {
- align-items:end
+.composer-footer,.form-actions {
+ flex-wrap:wrap;
+ align-items:start
  }
+.icon-strict-toggle { white-space:normal; }
+.icon-profile-picker { flex-wrap:wrap; max-width:100%; }
 .message-body,.chat-run-status {
  max-width:96%
  }
@@ -72,7 +80,7 @@
 }
 @media(max-width:980px) {
  .chat-stage {
- grid-template-columns:1fr;
+ grid-template-columns:minmax(0,1fr);
  gap:0
  }
 .chat-column {
@@ -86,8 +94,11 @@
 }
 @media(max-width:760px) {
  .chat-tree {
- display:none
+ display:block;
+ min-width:0
  }
+ .chat-session-disclosure > summary { display:list-item; cursor:pointer; padding:.5rem 0 }
+ .chat-session-list { max-height:14rem; overflow:auto }
 .chat-context-budget {
  margin-left:0
  }
@@ -124,4 +135,13 @@
 .chat-run-description {
  max-width:58vw
  }
+}
+
+/* Author display layouts must respect the native hidden state used by view/status controllers. */
+[hidden] { display: none !important; }
+
+@media(max-width:760px) {
+ .chat-context-budget { min-width:0; max-width:100%; }
+ .chat-context-budget summary { min-width:0; max-width:100%; white-space:normal; flex-wrap:wrap; overflow-wrap:anywhere; }
+ .chat-context-budget strong { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 }

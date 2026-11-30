@@ -1,0 +1,22 @@
+schema: agent-memory-object/v1
+id: wellbeing.outcome.consent-gated-local-artifacts
+kind: outcome
+area: wellbeing
+status: completed
+title: Consent-gated non-clinical wellbeing discussions and artifacts
+summary: MCP wellbeing modes gate consent and crisis markers before model or storage; artifacts use a separate LanceDB table.
+recorded: "2026-08-22"
+updated: "2026-08-22"
+tags: [wellbeing, consent, safety, lancedb]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/WellbeingConversationService.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Memory/LanceWellbeingArtifactStore.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/WellbeingConversationTests.cs
+payload:
+  change: Added three consent-only non-clinical modes, deterministic crisis gating, and explicit per-artifact save/delete approval.
+  measurement: Focused WellbeingConversationTests pass 5 of 5.
+  result: No request text or model response is persisted; only caller-written short artifacts go to wellbeing_artifacts.
+  next_action: Keep any UI routing opt-in and preserve this boundary when expanding crisis coverage.

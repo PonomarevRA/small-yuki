@@ -1,0 +1,24 @@
+schema: agent-memory-object/v1
+id: control-ui.outcome.self-learning-skills
+kind: outcome
+area: control-ui
+status: completed
+title: Self-learning skill catalog with settings view and live verification
+summary: Yuki selects or creates prompt-only self-learning skills stored outside the app bundle, exposes them in Settings, and reuses them on later requests.
+recorded: "2026-08-23"
+updated: "2026-08-23"
+tags: [chat, skills, settings, self-learning, docker, safety]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/Application/SelfLearningSkillService.cs
+  - kind: code
+    ref: src/SmallYuki.Control/Features/Settings/SettingsEndpointMapping.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/SelfLearningSkillTests.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/LiveSelfLearningSkillDockerTests.cs
+payload:
+  change: Added skill planner/selector/provisioner/executor, persistent catalog under Application Support/self-learning/skills, settings list UI, and chat routing before orchestration.
+  measurement: Eight unit tests and two live E2E checks pass against the local llama-server.
+  result: Built-in icon/slide skills stay deterministic; novel tasks can create bounded prompt skills tagged самообучение that survive reinstall.
+  next_action: Add explicit delete/export controls for learned skills if users need curation beyond read-only viewing.

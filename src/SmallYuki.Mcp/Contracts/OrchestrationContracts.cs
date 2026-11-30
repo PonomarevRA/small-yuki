@@ -85,6 +85,17 @@ public sealed record CompletionMetadata(
         result.ContinuationLimitReached,
         result.NoProgressDetected);
 
+    /// <summary>
+    /// Converts a prompt-skill completion receipt without inferring state from its visible text.
+    /// </summary>
+    /// <param name="result">Host-assembled text and authoritative runtime terminal state.</param>
+    /// <returns>Content-free metadata for the chat response.</returns>
+    public static CompletionMetadata From(CompletionAssembly result) => new(
+        result.Status.ToString().ToLowerInvariant(),
+        MessageFor(result.Status, result.ContinuationLimitReached, result.NoProgressDetected),
+        result.Status != CompletionStatus.Complete, result.FinishReason, result.ContinuationsUsed,
+        result.ContinuationCap, result.ContinuationLimitReached, result.NoProgressDetected);
+
     private static string MessageFor(CompletionStatus status, bool limitReached, bool noProgress) =>
         status switch
         {
@@ -172,7 +183,47 @@ public sealed record TaskRunSnapshot(
     IReadOnlyList<TaskRunEvent> Events,
     TaskRunCoverage Coverage,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool HasResult = false);
+
+/// <summary>
+/// Versioned, content-free progress view for browsers and other Control clients. It is deliberately separate from
+/// <see cref="TaskRunSnapshot"/> so the internal enum and caller-visible work-plan titles never become a wire
+/// compatibility or disclosure boundary.
+/// </summary>
+public sealed record TaskRunProgressSnapshot(
+    string FormatId,
+    string Id,
+    string Status,
+    IReadOnlyList<TaskRunProgressStage> Stages,
+    TaskRunProgressCoverage Coverage,
+    IReadOnlyList<TaskRunProgressArtifact> Artifacts,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    long LatestSequence);
+
+/// <summary>Host-owned stage state. Labels are from a fixed vocabulary, never from a request, prompt, or model output.</summary>
+public sealed record TaskRunProgressStage(string Id, string Label, string Status);
+
+/// <summary>Compact accounting projected with each progress update.</summary>
+public sealed record TaskRunProgressCoverage(int Planned, int Completed, int Omitted);
+
+/// <summary>
+/// Metadata for a caller-visible result becoming available. It is not the result body and it never includes a
+/// token, file name, path, prompt, raw model response, or hidden reasoning.
+/// </summary>
+public sealed record TaskRunProgressArtifact(string Id, string Kind, string Label, string Status, string? StageId = null);
+
+/// <summary>One replayable progress transition for <c>task-run-progress/v1</c>.</summary>
+public sealed record TaskRunProgressUpdate(
+    string FormatId,
+    long Sequence,
+    DateTimeOffset At,
+    string Kind,
+    string Status,
+    TaskRunProgressStage? Stage,
+    TaskRunProgressCoverage Coverage,
+    IReadOnlyList<TaskRunProgressArtifact> Artifacts);
 
 /// <summary>
 /// Admits the creating same-origin Control client to poll one in-memory run. The key is never persisted, logged,
@@ -194,7 +245,8 @@ public sealed record TaskRunChatArtifact(
     ChatContextBudget? Context,
     ResponseTruncation? Truncation,
     IReadOnlyList<ChatAttachment>? Attachments,
-    CompletionMetadata? Completion);
+    CompletionMetadata? Completion,
+    WorkspaceProjectContextSummary? WorkspaceProject = null);
 
 /// <summary>Host-confirmed lifecycle update emitted by a fixed declarative scenario, never model reasoning.</summary>
 public sealed record TaskScenarioProgress(string StageId, string StageLabel, bool Started, CompletionStatus? CompletionStatus = null);

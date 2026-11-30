@@ -1,0 +1,60 @@
+/* Enabled only after the own-origin AppKit identity/toolbar handshake. */
+#native-chat-context,.native-sidebar-resize { display:none }
+body.native-ready { --native-sidebar-width:320px; min-width:0; height:100vh; overflow:hidden }
+.native-ready .topbar { display:none }
+.native-ready .app-shell { grid-template-columns:var(--native-sidebar-width) minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100vh; min-height:0 }
+.native-ready .sidebar { position:relative; grid-column:1; grid-row:1; grid-template-columns:56px minmax(0,1fr); display:grid; height:100vh; padding:0 }
+.native-ready .main-content { grid-column:2; grid-row:1; width:100%; max-width:none; min-width:0; height:100vh; padding:20px 32px; overflow-y:auto; overflow-x:hidden }
+.native-ready .native-sidebar-resize { display:block; position:absolute; right:-3px; top:0; bottom:0; width:6px; cursor:col-resize; touch-action:none; z-index:5 }
+.native-sidebar-resize:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+.native-ready.native-sidebar-collapsed .app-shell { grid-template-columns:56px minmax(0,1fr) }
+.native-ready.native-sidebar-collapsed .sidebar { grid-template-columns:56px }
+.native-ready.native-sidebar-collapsed :is(.chat-tree,.native-sidebar-resize) { display:none }
+.native-ready [data-view="chat"] { display:flex; flex-direction:column; height:100%; min-height:0 }
+.native-ready [data-view="chat"][hidden] { display:none }
+.native-ready [data-view="chat"]>.view-heading { flex:none; margin:0 0 12px; align-items:center; gap:16px }
+.native-ready [data-view="chat"] .view-heading>div { min-width:0 }
+.native-ready [data-view="chat"] .view-heading h1 { margin:0; font-size:15px; font-weight:550; line-height:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.native-ready [data-view="chat"] .view-heading :is(.eyebrow,p,.chat-help-details) { display:none }
+.native-ready [data-view="chat"] .view-heading .button { flex:none; padding:4px 8px; font-size:12px; background:transparent; border-color:transparent; color:var(--muted) }
+.native-ready [data-view="chat"]>.model-setup-banner { flex:none; max-height:88px; margin-bottom:8px; padding:10px 12px; border-radius:8px; box-shadow:none; overflow:auto; font-size:12px }
+.native-ready .model-setup-banner p { margin:4px 0 0 }
+.native-ready .chat-stage { display:flex; flex:1; min-height:0; min-width:0; align-items:stretch; overflow:hidden }
+.native-ready .chat-column { display:flex; flex-direction:column; flex:1; width:100%; max-width:880px; margin:0 auto; height:100%; min-height:0; min-width:0 }
+.native-ready .chat-panel { flex:1; min-height:0; max-height:none; padding:16px 4px; border:0; border-radius:0; background:transparent; box-shadow:none }
+.native-ready .chat-mascot { display:none }
+.native-ready .composer { flex:none; padding:10px 12px; border:1px solid var(--line); border-radius:14px; box-shadow:none; background:var(--surface) }
+.native-ready #chat-input { min-height:52px; max-height:160px; padding:4px; resize:none; border:0; background:transparent; font-size:15px; line-height:1.5 }
+.native-ready #chat-input:focus { outline:none }
+.native-ready .composer:focus-within { border-color:var(--control-line); outline:2px solid color-mix(in srgb,var(--accent) 25%,transparent); outline-offset:1px }
+.native-ready #chat-draft-hint,.native-ready #chat-examples,.native-ready #chat-help { display:none }
+.native-ready .composer-footer { gap:8px; flex-wrap:wrap; justify-content:flex-start }
+.native-ready .composer :is(.form-hint,.chat-icon-options summary) { font-size:12px; line-height:1.4 }
+.native-ready #send-message { display:grid; place-items:center; flex-shrink:0; width:32px; height:32px; min-width:32px; min-height:32px; margin-left:auto; padding:0; border-radius:50%; font-size:0; background:var(--ink); color:var(--surface) }
+.native-ready #send-message svg { width:20px; height:20px }
+.native-ready .composer.is-fast { max-height:60vh; overflow-y:auto }
+/* Floating mini chat keeps just conversation, scope and composer; it retains the same document. */
+.native-ready[data-native-mode="compact"] .app-shell { display:block }
+.native-ready[data-native-mode="compact"] .sidebar { display:none }
+.native-ready[data-native-mode="compact"] .main-content { padding:0; overflow:hidden }
+.native-ready[data-native-mode="compact"] .view-heading { display:none }
+.native-ready[data-native-mode="compact"] #native-chat-context { display:block; flex:none; margin:0; padding:8px 12px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.native-ready[data-native-mode="compact"] .chat-panel { padding:12px }
+.native-ready[data-native-mode="compact"] .composer { margin:0 8px 8px; padding:8px; border-radius:12px }
+.native-ready[data-native-mode="compact"] #chat-input { font-size:14px }
+.native-ready[data-native-mode="compact"] #chat-icon-options { display:none }
+.native-ready[data-native-mode="compact"] .model-setup-banner { margin:0; border-radius:0 }
+.native-ready[data-native-mode="compact"] .message-body { font-size:14px }
+@media(min-width:1200px) {
+ .native-ready .chat-stage { display:grid; grid-template-columns:minmax(0,1fr) 148px; grid-template-rows:minmax(0,1fr) }
+ .native-ready .chat-mascot { display:grid }
+}
+.native-ready .empty-state { min-height:0; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; text-align:center }
+.native-ready .empty-state strong { font-size:22px; font-weight:550 }
+.native-ready[data-native-mode="compact"] .chat-starters { flex-direction:column; width:100%; max-width:220px }
+
+.native-ready .chat-context-budget { min-width:0; margin-left:auto }
+.native-ready .chat-context-budget summary { gap:4px; font-size:11px }
+.native-ready .chat-context-budget strong { font-size:11px; font-weight:500; white-space:nowrap }
+.native-ready[data-native-mode="compact"] .chat-context-budget summary>span { display:none }
+.native-ready[data-native-mode="compact"] .chat-context-budget { margin-left:0 }

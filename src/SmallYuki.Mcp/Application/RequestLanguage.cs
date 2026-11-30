@@ -1,15 +1,19 @@
+using System.Text.RegularExpressions;
+
 namespace SmallYuki.Mcp;
 
 /// <summary>Provides a bounded language hint without translating or interpreting the user's request.</summary>
 public static class RequestLanguage
 {
-    /// <summary>Returns a prompt fragment that keeps the response in the request's primary writing system.</summary>
+    /// <summary>Matches the request's prose writing system, excluding Latin paths and dotted/kebab project identifiers.</summary>
     public static string ResponseInstruction(string request)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request);
 
-        var cyrillic = request.Count(character => character is >= '\u0400' and <= '\u04ff');
-        var latin = request.Count(character => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
+        // An English project/tool name must not outweigh a short Russian instruction that names it.
+        var prose = Regex.Replace(request, @"\b[A-Za-z0-9_]+(?:[-./][A-Za-z0-9_]+)+\b", "", RegexOptions.CultureInvariant);
+        var cyrillic = prose.Count(character => character is >= '\u0400' and <= '\u04ff');
+        var latin = prose.Count(character => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
 
         if (cyrillic > latin)
         {

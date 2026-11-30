@@ -1,0 +1,26 @@
+schema: agent-memory-object/v1
+id: delegation.outcome.bounded-harness-overhead
+kind: outcome
+area: delegation
+status: completed
+title: Bound journal overhead and repair execution lifecycle races
+summary: Direct UTF-8 tail reads and source-free draft estimates reduce harness work while atomic leases preserve chat/model ordering.
+recorded: "2026-10-30"
+updated: "2026-10-30"
+tags: [harness, performance, journals, admission, projects]
+sources:
+  - kind: code
+    ref: src/SmallYuki.Mcp/History/JournalTailReader.cs
+  - kind: code
+    ref: src/SmallYuki.Mcp/Runtime/InProcessModelAdmission.cs
+  - kind: test
+    ref: tests/SmallYuki.Mcp.Tests/HarnessReviewRegressionTests.cs
+  - kind: test
+    ref: tools/SmallYuki.HarnessBench/Program.cs
+  - kind: document
+    ref: docs/reviews/harness-review.md
+payload:
+  change: Reads requested journal tails directly as UTF-8 and reuses exact transcript aggregates. Draft estimates reserve source space without reading files. Chat references and model cancellation/transfer share atomic locks; Control has a global loopback Host/Origin boundary.
+  measurement: Full source suite passed 632 with 23 opt-in skips; separate local-model/project/journal run passed 26. UI passed 26 and real Control/headless scenes verified drafts, 200 percent text, origin denial and 60004-character persistence. Release and browser harnesses retain comparable samples.
+  result: Preview text/hash share one bounded byte image and all-ancestor link validation. Project refresh preserves unchanged DOM/focus; last 20 drafts remain tab-local. Benchmarks measure host overhead, not inference, native RSS or global capacity; sparse journal queries can still scan the archive.
+  next_action: Bind distinct critic review to the current result and qualify installed/native activation separately. Preserve exact benchmark environments and explicit unknowns in future performance claims.

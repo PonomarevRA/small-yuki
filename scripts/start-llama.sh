@@ -14,6 +14,9 @@ if [[ ! -f "$MODEL_PATH" ]]; then
   exit 1
 fi
 
+# Preserve an explicit operator override, including zero to disable the prompt cache.
+export LLAMA_ARG_CACHE_RAM="${LLAMA_ARG_CACHE_RAM-512}"
+
 exec "$LLAMA_SERVER_BIN" \
   -m "$MODEL_PATH" \
   --alias small-yuki-local \

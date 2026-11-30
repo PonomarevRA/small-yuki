@@ -1,0 +1,75 @@
+/* AG sidebar0.11 / components0.30.2 integration: 56px rail + conversation column; 4/8px spacing lattice. */
+:root { --shell-unit:4px; --shell-rail:56px; --native-sidebar-width:320px; --shell-sidebar:#f5f6f8; --shell-selected:#e4e7ec; --shell-control-height:32px }
+.app-shell { grid-template-columns:var(--native-sidebar-width) minmax(0,1fr) }
+.sidebar { padding:0; display:grid; grid-template-columns:var(--shell-rail) minmax(0,1fr); align-items:stretch; align-content:stretch; justify-content:normal; min-width:0; min-height:0; background:var(--shell-sidebar); overflow:hidden }
+.sidebar .navigation { grid-column:1; grid-row:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 8px; border-right:1px solid var(--line); overflow:auto }
+.sidebar .navigation a { display:grid; place-items:center; flex:none; width:40px; height:40px; padding:0; border-radius:8px; font-size:0; font-weight:500; color:var(--muted) }
+.sidebar .navigation a span { display:grid; place-items:center; width:20px; font-size:20px; line-height:1 }
+.sidebar .navigation a:hover { background:#e9ebef; color:var(--ink) }
+.sidebar .navigation a[aria-current="page"] { color:var(--ink); background:var(--shell-selected); box-shadow:inset 2px 0 currentColor }
+.sidebar .navigation a:nth-last-child(3) { margin-top:auto }
+.sidebar .sidebar-note { display:none }
+.sidebar .chat-tree { grid-column:2; grid-row:1; display:flex; flex-direction:column; min-height:0; margin:0; padding:16px 12px 8px; gap:0 }
+.chat-session-disclosure { min-height:0; height:100%; display:flex; flex-direction:column }
+.chat-tree-heading { padding:0; gap:8px; min-height:32px; margin-bottom:12px }
+.chat-tree-heading h2 { font-size:14px; font-weight:650; color:var(--ink); text-transform:none; letter-spacing:0 }
+.chat-tree-new { width:32px; height:32px; border-radius:6px; color:var(--muted) }
+.chat-tree-new:hover { background:var(--shell-selected); color:var(--ink) }
+.workspace-project-scope { margin:0; gap:4px; font-size:11px; color:var(--muted) }
+.workspace-project-scope select { height:32px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; font:500 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); background:var(--surface) }
+.workspace-scope-details { margin:4px 0 12px; font-size:11px; line-height:16px; color:var(--muted) }
+.workspace-scope-details summary { cursor:pointer }
+.workspace-scope-details .workspace-scope-note { margin:4px 0 0; font-size:11px }
+#chat-session-search { flex:none; width:100%; min-width:0; height:32px; margin:0 0 16px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--surface); font:400 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+.chat-tree-label { flex:none; margin:0 8px 8px; font-size:11px; line-height:16px; font-weight:500; color:var(--muted); text-transform:none; letter-spacing:0 }
+.chat-tree .chat-session-list { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; overflow-x:hidden; gap:2px; margin:0 -4px; padding:0 4px 12px; scrollbar-width:thin }
+.chat-tree .chat-session-item { flex:none; display:grid; grid-template-columns:minmax(0,1fr) 24px; gap:0; min-height:36px; padding:0; border:0; border-radius:6px; background:transparent }
+.chat-tree .chat-session-item:has([aria-pressed="true"]) { background:var(--shell-selected) }
+.chat-tree .chat-session-select { width:100%; height:36px; padding:8px; border-radius:6px; font:400 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink) }
+.chat-tree .chat-session-select[aria-pressed="true"] { background:transparent; color:var(--ink); font-weight:550 }
+.chat-tree .chat-session-select:hover { background:#e9ebef; color:var(--ink) }
+.chat-tree .chat-session-item .button-danger { width:24px; height:28px; align-self:center; opacity:0 }
+.chat-tree .chat-session-item:focus-within .button-danger { opacity:1 }
+.chat-tree-feedback { flex:none; margin:8px 0 0; font-size:11px; line-height:16px }
+.chat-tree-feedback:empty { display:none }
+.sidebar-toggle { display:grid; place-items:center; width:32px; height:32px; border:0; background:transparent; color:var(--muted); cursor:pointer }
+.native-sidebar-collapsed .app-shell { grid-template-columns:var(--shell-rail) minmax(0,1fr) }
+.native-sidebar-collapsed .sidebar { grid-template-columns:var(--shell-rail) }
+.native-sidebar-collapsed .sidebar .chat-tree { display:none }
+.sidebar :is(a,button,input,select):focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+@media (pointer:coarse) { .chat-tree .chat-session-item .button-danger { opacity:1; min-height:32px } }
+@media (max-width:760px) {
+ body:not(.native-ready) .app-shell { grid-template-columns:minmax(0,1fr) }
+ body:not(.native-ready) .sidebar { height:280px; border-bottom:1px solid var(--line) }
+ .chat-session-disclosure>summary { display:none }
+ .chat-tree .chat-session-list { max-height:none }
+}
+/* A transcript has one vertical scroll axis. Long preformatted output wraps without changing copied text. */
+.chat-stage,.chat-column,.chat-panel,.message-list,.message,.message-body { min-width:0; max-width:100% }
+.chat-panel { overflow-x:hidden; overscroll-behavior-x:none }
+.message-body { overflow-wrap:anywhere; word-break:normal }
+.message-body pre,.message-body code { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word }
+.message-body pre { overflow-x:hidden }
+.message-body table { width:100%; max-width:100%; table-layout:fixed }
+.message-body :is(th,td) { overflow-wrap:anywhere }
+.message-body :is(svg,img,canvas,video) { max-width:100%; height:auto }
+.message-body.is-markdown pre { white-space:pre-wrap; overflow-x:hidden; overflow-wrap:anywhere; word-break:break-word }
+.message-body.is-markdown pre code { white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word }
+/* Conversation-first hierarchy, adapted from ChatKit density/type guidance to the local host. */
+.workspace-project-scope { line-height:16px }
+#chat-model-state { display:block; margin-top:2px; font-size:11px; line-height:16px; font-weight:400; color:var(--muted) }
+#chat-model-state.is-offline { color:var(--danger) }
+.chat-starters { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px }
+.chat-starters button { padding:8px 12px; border:1px solid var(--line); border-radius:8px; font:400 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--surface); color:var(--ink); cursor:pointer }
+.chat-starters button:hover { border-color:var(--control-line) }
+.chat-panel .message-list { gap:24px }
+.chat-panel .message-meta { text-transform:none; letter-spacing:0; font-size:11px; font-weight:500 }
+.chat-panel .message-body { font-size:15px; line-height:1.6 }
+.chat-panel .is-assistant .message-body { padding:4px 0; background:transparent; border-radius:0; max-width:100% }
+.chat-panel .is-user .message-body { padding:10px 14px; background:#e9ebef; color:var(--ink); border-radius:12px; max-width:85% }
+.message-actions { display:flex; align-items:center; gap:8px; min-height:24px }
+.message-copy { border:0; padding:3px 0; background:transparent; color:var(--muted); font:400 11px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; cursor:pointer }
+.message-copy:hover { color:var(--ink) }
+.message-copy-status { font-size:11px; line-height:18px; color:var(--muted) }
+/* Reserve the classic WebKit scrollbar before laying out the transcript's grid children. */
+.chat-panel { overflow-y:scroll; scrollbar-gutter:stable }

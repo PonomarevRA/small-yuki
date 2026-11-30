@@ -1,0 +1,78 @@
+✖ stream: a complete stage waits for the enclosing run before fetching its answer (479.236375ms)
+✖ stream: a partial stage waits for the enclosing run before fetching its answer (156.551166ms)
+✖ poll: a complete stage waits for the enclosing run before fetching its answer (101.884958ms)
+✖ poll: a partial stage waits for the enclosing run before fetching its answer (92.973875ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1674.016583
+
+✖ failing tests:
+
+test at tests/control-ui.test.cjs:364:5
+✖ stream: a complete stage waits for the enclosing run before fetching its answer (479.236375ms)
+  AssertionError [ERR_ASSERTION]: A stage completion cannot authorize reading the unfinished answer
+
+  1 !== 0
+
+      at TestContext.<anonymous> (/private/tmp/yuki-chat-fix-20261130/tests/control-ui.test.cjs:406:16)
+      at async Test.run (node:internal/test_runner/test:1088:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:332:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual'
+  }
+
+test at tests/control-ui.test.cjs:364:5
+✖ stream: a partial stage waits for the enclosing run before fetching its answer (156.551166ms)
+  AssertionError [ERR_ASSERTION]: A stage completion cannot authorize reading the unfinished answer
+
+  1 !== 0
+
+      at TestContext.<anonymous> (/private/tmp/yuki-chat-fix-20261130/tests/control-ui.test.cjs:406:16)
+      at async Test.run (node:internal/test_runner/test:1088:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:763:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual'
+  }
+
+test at tests/control-ui.test.cjs:364:5
+✖ poll: a complete stage waits for the enclosing run before fetching its answer (101.884958ms)
+  AssertionError [ERR_ASSERTION]: A stage completion cannot authorize reading the unfinished answer
+
+  1 !== 0
+
+      at TestContext.<anonymous> (/private/tmp/yuki-chat-fix-20261130/tests/control-ui.test.cjs:406:16)
+      at async Test.run (node:internal/test_runner/test:1088:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:763:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual'
+  }
+
+test at tests/control-ui.test.cjs:364:5
+✖ poll: a partial stage waits for the enclosing run before fetching its answer (92.973875ms)
+  AssertionError [ERR_ASSERTION]: A stage completion cannot authorize reading the unfinished answer
+
+  1 !== 0
+
+      at TestContext.<anonymous> (/private/tmp/yuki-chat-fix-20261130/tests/control-ui.test.cjs:406:16)
+      at async Test.run (node:internal/test_runner/test:1088:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:763:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual'
+  }
