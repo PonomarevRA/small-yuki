@@ -81,6 +81,8 @@ public sealed class GlobalBehaviorRulesTests
             Assert.Contains("Отвечай списком", systemPrompt, StringComparison.Ordinal);
             Assert.Contains("image generation", systemPrompt, StringComparison.Ordinal);
             Assert.Contains("cannot be verified", systemPrompt, StringComparison.Ordinal);
+            Assert.Contains("actual project files", systemPrompt, StringComparison.Ordinal);
+            Assert.Contains("General explanations may use model knowledge", systemPrompt, StringComparison.Ordinal);
         }
         finally
         {

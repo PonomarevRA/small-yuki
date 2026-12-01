@@ -44,6 +44,7 @@ builder.Services.AddSingleton<InteractionHistoryStore>();
 builder.Services.AddSingleton<ChatSessionStore>();
 builder.Services.AddSingleton<ChatContextBudgetEstimator>();
 builder.Services.AddSingleton<ChatConversationContextBuilder>();
+builder.Services.AddSingleton<LaboratoryConversationGraph>();
 builder.Services.AddSingleton<ChatRequestSequencer>();
 builder.Services.AddSingleton<LocalFileReader>();
 builder.Services.AddSingleton<WorkspaceAttachmentService>();

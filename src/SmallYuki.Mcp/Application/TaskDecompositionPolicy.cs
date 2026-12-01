@@ -83,6 +83,12 @@ internal static class TaskDecompositionPolicy
         }
 
         var russian = IsRussian(task);
+        if (ConversationRequestIntent.IsInformational(task))
+        {
+            return new(false, true, russian
+                ? "Это информационный вопрос: ответь прямо без поиска файлов и ролевого конвейера."
+                : "This is an informational question: answer directly without file discovery or a role pipeline.");
+        }
         if (ContainsAny(task, ImageGenerationMarkers))
         {
             return Unavailable(

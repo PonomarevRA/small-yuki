@@ -1473,6 +1473,9 @@
   // not hide the controls or turn the chat feature off: creating a fresh session
   // remains a safe recovery path, while browser history is never model context.
   const getChatSessionId = (session) => session?.id ?? session?.chatId ?? session?.sessionId ?? null;
+  const pendingChatContextModes = new Map();
+  let chatContextModeRevision = 0;
+  const chatContextModeRevisions = new Map();
   const getChatSessionTitle = (session) => session?.title ?? session?.name ?? session?.label ?? 'Новый чат';
   const getChatSessions = (response) => Array.isArray(response)
     ? response
@@ -1572,6 +1575,15 @@
   /** Filters visible rows while keeping selected chat identity independent of the search result. */
   const renderChatSessions = () => {
     const selected = chatSessions.find(session => getChatSessionId(session) === selectedChatSessionId);
+    const contextMode = document.getElementById('chat-context-mode');
+    contextMode.value = selected?.contextMode === 'laboratory-graph' ? 'laboratory-graph' : 'recent';
+    contextMode.disabled = !selected || pendingChatContextModes.has(selectedChatSessionId);
+    if (contextMode.dataset.chatId !== (selectedChatSessionId || '')) {
+      contextMode.dataset.chatId = selectedChatSessionId || '';
+      document.getElementById('chat-context-mode-feedback').textContent = contextMode.value === 'laboratory-graph'
+        ? 'Граф включён для этого чата. Приоритет не означает достоверность.'
+        : 'Выбраны последние обмены и короткие выдержки старой истории.';
+    }
     document.getElementById('chat-form').dataset.chatTitle = selected ? getChatSessionTitle(selected) : 'Новый чат';
     window.dispatchEvent(new Event('small-yuki:chat-context'));
     const list = document.getElementById('chat-session-list');
@@ -1626,6 +1638,39 @@
     }
   };
 
+  /** Persists the choice for this chat only; stale responses cannot change another selected chat. */
+  document.getElementById('chat-context-mode').addEventListener('change', async (event) => {
+    const select = event.target;
+    const chatId = selectedChatSessionId;
+    const mode = select.value;
+    if (!chatId) return;
+    if (pendingChatContextModes.has(chatId)) { renderChatSessions(); return; }
+    const requestToken = Symbol('context-mode-request');
+    pendingChatContextModes.set(chatId, requestToken);
+    select.disabled = true;
+    const feedback = document.getElementById('chat-context-mode-feedback');
+    feedback.textContent = 'Сохраняю режим истории…';
+    try {
+      const chat = await requestJson(`/api/chats/${encodeURIComponent(chatId)}/context-mode`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode })
+      });
+      if (pendingChatContextModes.get(chatId) !== requestToken) return;
+      chatContextModeRevisions.set(chatId, ++chatContextModeRevision);
+      const index = chatSessions.findIndex(session => getChatSessionId(session) === chatId);
+      if (index >= 0) chatSessions[index] = chat;
+      if (chatId !== selectedChatSessionId) return;
+      feedback.textContent = mode === 'laboratory-graph'
+        ? 'Граф включён для этого чата. Дополнительных вызовов модели нет. Приоритет не означает достоверность.'
+        : 'Выбраны последние обмены и короткие выдержки старой истории.';
+      await loadChatContextBudget(chatId, document.getElementById('chat-input').value);
+    } catch (error) {
+      if (chatId === selectedChatSessionId) feedback.textContent = `Режим не изменён: ${error.message}`;
+    } finally {
+      if (pendingChatContextModes.get(chatId) === requestToken) pendingChatContextModes.delete(chatId);
+      if (chatId === selectedChatSessionId) renderChatSessions();
+    }
+  });
+
   const scheduleChatContextPreview = () => {
     window.clearTimeout(chatContextPreviewTimer);
     if (chatSessionsAvailable !== true || !selectedChatSessionId) return;
@@ -1676,6 +1721,7 @@
   const loadChatSessions = async (options = {}) => {
     const container = document.getElementById('chat-sessions');
     const scopeGeneration = chatSelectionGeneration;
+    const modeReadRevision = chatContextModeRevision;
     const projectId = workspaceProjects?.getSelectedId();
     try {
       if (projectId && !workspaceProjects.canListChats()) {
@@ -1686,7 +1732,14 @@
       const response = await requestJson(projectId ? `/api/chats?projectId=${encodeURIComponent(projectId)}` : '/api/chats');
       if (scopeGeneration !== chatSelectionGeneration || (workspaceProjects?.getSelectedId() ?? null) !== (projectId ?? null)) return true;
       chatSessionsAvailable = true;
-      chatSessions = getChatSessions(response).filter((session) => getChatSessionId(session));
+      const incoming = getChatSessions(response).filter((session) => getChatSessionId(session));
+      // A list GET begun before an accepted PUT cannot undo that newer local mode receipt.
+      chatSessions = incoming.map(session => {
+        const id = getChatSessionId(session);
+        if ((chatContextModeRevisions.get(id) ?? 0) <= modeReadRevision) return session;
+        const current = chatSessions.find(item => getChatSessionId(item) === id);
+        return current ? { ...session, contextMode: current.contextMode } : session;
+      });
       container.hidden = false;
       const responseSelected = getChatSessionId(response?.selectedChat ?? response?.activeChat);
       const nextSelected = chatSessions.some((session) => getChatSessionId(session) === selectedChatSessionId)

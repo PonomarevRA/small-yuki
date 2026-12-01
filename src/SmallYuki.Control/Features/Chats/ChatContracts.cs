@@ -4,6 +4,7 @@ namespace SmallYuki.Control.Features.Chats;
 
 internal sealed record ChatRequest(string? Message, string? ChatId = null, string? IconProfileId = null, int? IconVariantCount = null, bool? IconStrictSilhouette = null, string? ProjectId = null);
 internal sealed record CreateChatRequest(string? Title, string? ProjectId = null);
+internal sealed record ChatContextModeRequest(string Mode);
 internal sealed record ChatSessionDetails(LocalChatSession Chat, IReadOnlyList<InteractionHistoryEntry> Entries);
 
 /// <summary>UI chat payload. Truncation metadata is explicit so incomplete local generations are never presented as complete.</summary>

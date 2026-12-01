@@ -9,3 +9,9 @@ data/lancedb/
 logs/
 /runtime/
 config/local.json
+
+# Generated application bundles, experiment profiles and Python bytecode.
+dist/
+outputs/
+__pycache__/
+*.pyc

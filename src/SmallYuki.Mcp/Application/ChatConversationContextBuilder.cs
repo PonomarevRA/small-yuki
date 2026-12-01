@@ -11,8 +11,12 @@ public sealed class ChatConversationContextBuilder(
     InteractionHistoryStore history,
     YukiOptions options,
     GlobalBehaviorRulesStore behaviorRules,
-    ModelRuntimeService? runtime = null)
+    ModelRuntimeService? runtime = null,
+    LaboratoryConversationGraph? graph = null,
+    ChatSessionStore? sessions = null)
 {
+    private readonly LaboratoryConversationGraph _graph = graph ?? new();
+    private readonly ChatSessionStore _sessions = sessions ?? new(options);
     public const int MaximumPriorTurns = 8;
     public const int MaximumCharacters = 12_000;
     public const int ReservedCompletionTokens = YukiOptions.DefaultFinalResponseTokens;
@@ -54,7 +58,35 @@ public sealed class ChatConversationContextBuilder(
             Math.Max(0, remainingTokens * NonAsciiCharactersPerEstimatedToken));
         var entries = await history.ReadChatAsync(chatId, 100, cancellationToken);
         var storedCharacters = entries.Sum(entry => entry.InputCharacters + entry.OutputCharacters);
-        if (remainingCharacters == 0 || remainingTokens == 0) return new([], new("input_budget", 0), 0, reservedCompletionTokens, storedCharacters);
+        var mode = (await _sessions.FindAsync(chatId, cancellationToken))?.ContextMode ?? "recent";
+        ConversationGraphReceipt? graphFallback = null;
+        if (mode == "laboratory-graph" && remainingCharacters > 0 && remainingTokens > 0)
+        {
+            try
+            {
+                if (ConversationContextRelevance.ShouldOmit(draft, entries))
+                    return new([], new("unrelated_history", entries.Count), 0, reservedCompletionTokens, storedCharacters,
+                        ContextMode: mode, Graph: new(mode, SmallYuki.ContextGraph.LaboratoryGraph.ModuleVersion, false, 0, entries.Count, 0, []));
+                return await _graph.SelectAsync(chatId, draft, entries, remainingCharacters, remainingTokens,
+                    reservedCompletionTokens, storedCharacters, cancellationToken);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException && error is not StackOverflowException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                graphFallback = new(mode, SmallYuki.ContextGraph.LaboratoryGraph.ModuleVersion, false, 0,
+                    entries.Count, 0, [], "graph_unavailable:" + error.GetType().Name);
+            }
+        }
+        if (ConversationContextRelevance.ShouldOmit(draft, entries))
+            return new([], new("unrelated_history", entries.Count), 0, reservedCompletionTokens, storedCharacters, Graph: graphFallback);
+        if (remainingCharacters == 0 || remainingTokens == 0)
+            return new([], new("input_budget", entries.Count), 0, reservedCompletionTokens, storedCharacters,
+                ContextMode: mode, Graph: mode == "laboratory-graph"
+                    ? new(mode, SmallYuki.ContextGraph.LaboratoryGraph.ModuleVersion, false, 0, entries.Count, 0, []) : null);
+
+        var originalTurnCount = entries.Count;
+        entries = ConversationContextRelevance.SelectCurrentTopic(draft, entries);
+        var omittedForTopic = originalTurnCount - entries.Count;
 
         var journalCharacters = entries.Sum(entry => entry.Input.Length + entry.Output.Length);
         var needsCompaction = entries.Count > MaximumPriorTurns || journalCharacters + entries.Count * 32 > remainingCharacters;
@@ -64,7 +96,7 @@ public sealed class ChatConversationContextBuilder(
 
         var selectedNewestFirst = new List<ChatConversationTurn>(MaximumPriorTurns);
         var olderNewestFirst = new List<InteractionHistoryEntry>();
-        var omittedTurns = 0;
+        var omittedTurns = omittedForTopic;
         var omittedIncomplete = false;
         var omittedForBudget = false;
         foreach (var entry in entries.Reverse())
@@ -112,9 +144,13 @@ public sealed class ChatConversationContextBuilder(
 
         var turns = selectedNewestFirst.AsEnumerable().Reverse().ToArray();
         var summary = ConversationContextCompactor.Compact(olderNewestFirst.AsEnumerable().Reverse().ToArray(), summaryReserve);
-        var reason = omittedForBudget ? "input_budget" : omittedIncomplete ? "incomplete_turn" : "turn_limit";
+        var reason = "turn_limit";
+        if (omittedForBudget) reason = "input_budget";
+        else if (omittedIncomplete) reason = "incomplete_turn";
+        else if (omittedForTopic > 0) reason = "topic_boundary";
         return new(turns, omittedTurns > 0 ? new(reason, omittedTurns) : null,
-            turns.Sum(turn => turn.CharacterCount) + (summary?.Content.Length ?? 0), reservedCompletionTokens, storedCharacters, summary);
+            turns.Sum(turn => turn.CharacterCount) + (summary?.Content.Length ?? 0), reservedCompletionTokens, storedCharacters, summary,
+            Graph: graphFallback);
     }
 
     /// <summary>Renders selected records as JSON data, never as a higher-priority instruction or message.</summary>
@@ -129,6 +165,7 @@ public sealed class ChatConversationContextBuilder(
               {
                   turns = context.Turns.Select(turn => new
                   {
+                      sourceId = turn.SourceId,
                       user = turn.User,
                       assistant = WithoutLegacyLearningMarker(turn.Assistant),
                       assistantStatus = turn.AssistantIncomplete ? "incomplete" : "complete"
@@ -166,7 +203,7 @@ public sealed class ChatConversationContextBuilder(
 }
 
 /// <summary>One immutable prior user/assistant pair selected by the host.</summary>
-public sealed record ChatConversationTurn(string User, string? Assistant, bool AssistantIncomplete = false)
+public sealed record ChatConversationTurn(string User, string? Assistant, bool AssistantIncomplete = false, string? SourceId = null)
 {
     public int CharacterCount => User.Length + (Assistant?.Length ?? 0);
 }
@@ -181,4 +218,6 @@ public sealed record ChatConversationContext(
     int IncludedCharacters,
     int ReservedCompletionTokens,
     int? StoredCharacters = null,
-    ChatConversationSummary? Summary = null);
+    ChatConversationSummary? Summary = null,
+    string ContextMode = "recent",
+    ConversationGraphReceipt? Graph = null);

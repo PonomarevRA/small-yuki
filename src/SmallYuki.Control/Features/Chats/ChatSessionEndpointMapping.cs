@@ -8,6 +8,16 @@ internal static class ChatSessionEndpointMapping
 {
     internal static void MapChatSessionEndpoints(this WebApplication app)
     {
+        app.MapPut("/api/chats/{chatId}/context-mode", async (string chatId, ChatContextModeRequest request,
+            ChatSessionStore chats, CancellationToken token) =>
+        {
+            try
+            {
+                var chat = await chats.SetContextModeAsync(chatId, request.Mode, token);
+                return chat is null ? Results.NotFound() : Results.Ok(chat);
+            }
+            catch (ArgumentException error) { return Results.Problem(error.Message, statusCode: 400); }
+        });
         app.MapGet("/api/history", async (InteractionHistoryStore store, CancellationToken cancellationToken) =>
             await store.ReadRecentAsync(100, cancellationToken));
 
@@ -17,7 +27,8 @@ internal static class ChatSessionEndpointMapping
         {
             if (projectId is not null && !Guid.TryParseExact(projectId, "N", out _)) return Results.BadRequest(new { error = "invalid_project_id" });
             var sessions = (await chats.ListAsync(cancellationToken)).Where(chat => chat.ProjectId == projectId).ToList();
-            if (projectId is null && (await history.ReadChatAsync(ChatSessionStore.LegacyChatId, 1, cancellationToken)).Count > 0)
+            if (projectId is null && !sessions.Any(s => s.Id == ChatSessionStore.LegacyChatId) &&
+                (await history.ReadChatAsync(ChatSessionStore.LegacyChatId, 1, cancellationToken)).Count > 0)
             {
                 sessions.Add((await chats.FindAsync(ChatSessionStore.LegacyChatId, cancellationToken))!);
             }
@@ -82,7 +93,7 @@ internal static class ChatSessionEndpointMapping
             }
         });
 
-        app.MapDelete("/api/chats/{chatId}", async (string chatId, ChatSessionStore chats, InteractionHistoryStore history, WorkspaceAttachmentService attachments, ChatRequestSequencer sequencer, CancellationToken cancellationToken) =>
+        app.MapDelete("/api/chats/{chatId}", async (string chatId, ChatSessionStore chats, InteractionHistoryStore history, WorkspaceAttachmentService attachments, ChatRequestSequencer sequencer, LaboratoryConversationGraph graph, CancellationToken cancellationToken) =>
         {
             try
             {
@@ -94,6 +105,7 @@ internal static class ChatSessionEndpointMapping
                 }
 
                 await history.DeleteChatAsync(chatId, cancellationToken);
+                await graph.ForgetAsync(chatId, cancellationToken);
                 await attachments.RevokeChatAsync(chatId, cancellationToken);
                 await chats.DeleteAsync(chatId, cancellationToken);
                 return Results.NoContent();

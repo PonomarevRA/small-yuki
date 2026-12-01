@@ -5,7 +5,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 APP_PATH="${1:-$PROJECT_ROOT/dist/Small Yuki.app}"
 SELF_CONTAINED="${SMALL_YUKI_SELF_CONTAINED:-1}"
 TARGET_RID="${SMALL_YUKI_TARGET_RID:-osx-arm64}"
-RELEASE_VERSION="${SMALL_YUKI_VERSION:-0.4.1}"
+RELEASE_VERSION="${SMALL_YUKI_VERSION:-0.4.2}"
 MODEL_NAME="Qwen_Qwen3.5-4B-Q4_K_M.gguf"
 LOGO_SOURCE="$PROJECT_ROOT/src/SmallYuki.Control/wwwroot/assets/brand/small-yuki-logo.png"
 

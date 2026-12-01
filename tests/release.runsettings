@@ -1,0 +1,7 @@
+<RunSettings>
+  <!-- Model setup fixtures temporarily change process-wide environment variables. -->
+  <xUnit>
+    <ParallelizeTestCollections>false</ParallelizeTestCollections>
+    <MaxParallelThreads>1</MaxParallelThreads>
+  </xUnit>
+</RunSettings>

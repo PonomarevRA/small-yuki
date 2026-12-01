@@ -103,6 +103,8 @@
               <div id="chat-composer-options-panel" class="chat-composer-options-panel">
                 <strong>Параметры сообщения</strong>
                 <label class="mini-assistant-mode" for="chat-mode">Режим <select form="chat-form" id="chat-mode"><option value="normal">Обычный</option><option value="fast">Быстрый</option></select></label>
+                <label class="mini-assistant-mode" for="chat-context-mode">История <select id="chat-context-mode" aria-describedby="chat-context-mode-feedback"><option value="recent">Последние обмены</option><option value="laboratory-graph">Лабораторный граф</option></select></label>
+                <small id="chat-context-mode-feedback" class="form-hint" role="status">Граф выбирает связанные обмены без дополнительного запроса к модели. Приоритет не означает достоверность.</small>
 <details id="chat-icon-options" class="chat-icon-options"><summary title="Параметры SVG-иконок">Иконки</summary><div class="chat-icon-options-fields">
                 <label class="icon-profile-picker" for="chat-icon-profile"><span>Стиль иконки</span><select form="chat-form" id="chat-icon-profile"><option value="minimal">Минималистичный</option></select></label>
                 <label class="icon-strict-toggle" for="chat-icon-strict"><input form="chat-form" id="chat-icon-strict" type="checkbox" checked> Строгий контроль силуэта</label>

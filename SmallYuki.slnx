@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/SmallYuki.ContextGraph/SmallYuki.ContextGraph.csproj" />
     <Project Path="src/SmallYuki.Acp/SmallYuki.Acp.csproj" />
     <Project Path="src/SmallYuki.Control/SmallYuki.Control.csproj" />
     <Project Path="src/SmallYuki.Mcp/SmallYuki.Mcp.csproj" />

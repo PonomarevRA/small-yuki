@@ -1,0 +1,207 @@
+{
+  "graph": {
+    "schemaVersion": 1,
+    "kind": "context",
+    "nodes": [
+      {
+        "id": "one:u",
+        "kind": "message",
+        "role": "user",
+        "text": "Vega port=8401; enabled=true",
+        "turn": 0,
+        "scope": "one"
+      },
+      {
+        "id": "concept:ba2719ef:concept:1060468",
+        "kind": "concept",
+        "text": "vega",
+        "scope": "one",
+        "turn": 0
+      },
+      {
+        "id": "concept:ba2719ef:concept:7be412a6",
+        "kind": "concept",
+        "text": "port",
+        "scope": "one",
+        "turn": 0
+      },
+      {
+        "id": "concept:ba2719ef:concept:9461383e",
+        "kind": "concept",
+        "text": "8401",
+        "scope": "one",
+        "turn": 0
+      },
+      {
+        "id": "concept:ba2719ef:concept:2f3b39e",
+        "kind": "concept",
+        "text": "enabled",
+        "scope": "one",
+        "turn": 0
+      },
+      {
+        "id": "concept:ba2719ef:concept:4db211e5",
+        "kind": "concept",
+        "text": "true",
+        "scope": "one",
+        "turn": 0
+      },
+      {
+        "id": "two:u",
+        "kind": "message",
+        "role": "user",
+        "text": "Vega port=0; enabled=false; label=\"null\"",
+        "turn": 1,
+        "scope": "one"
+      },
+      {
+        "id": "concept:ba2719ef:concept:b069958",
+        "kind": "concept",
+        "text": "false",
+        "scope": "one",
+        "turn": 1
+      },
+      {
+        "id": "concept:ba2719ef:concept:f69717fd",
+        "kind": "concept",
+        "text": "label",
+        "scope": "one",
+        "turn": 1
+      },
+      {
+        "id": "concept:ba2719ef:concept:77074ba4",
+        "kind": "concept",
+        "text": "null",
+        "scope": "one",
+        "turn": 1
+      }
+    ],
+    "edges": [
+      {
+        "id": "e:0:mentions",
+        "source": "one:u",
+        "target": "concept:ba2719ef:concept:1060468",
+        "type": "mentions"
+      },
+      {
+        "id": "e:1:mentions",
+        "source": "one:u",
+        "target": "concept:ba2719ef:concept:7be412a6",
+        "type": "mentions"
+      },
+      {
+        "id": "e:2:mentions",
+        "source": "one:u",
+        "target": "concept:ba2719ef:concept:9461383e",
+        "type": "mentions"
+      },
+      {
+        "id": "e:3:mentions",
+        "source": "one:u",
+        "target": "concept:ba2719ef:concept:2f3b39e",
+        "type": "mentions"
+      },
+      {
+        "id": "e:4:mentions",
+        "source": "one:u",
+        "target": "concept:ba2719ef:concept:4db211e5",
+        "type": "mentions"
+      },
+      {
+        "id": "e:5:responds_to",
+        "source": "two:u",
+        "target": "one:u",
+        "type": "responds_to"
+      },
+      {
+        "id": "e:6:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:1060468",
+        "type": "mentions"
+      },
+      {
+        "id": "e:7:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:7be412a6",
+        "type": "mentions"
+      },
+      {
+        "id": "e:8:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:2f3b39e",
+        "type": "mentions"
+      },
+      {
+        "id": "e:9:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:b069958",
+        "type": "mentions"
+      },
+      {
+        "id": "e:10:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:f69717fd",
+        "type": "mentions"
+      },
+      {
+        "id": "e:11:mentions",
+        "source": "two:u",
+        "target": "concept:ba2719ef:concept:77074ba4",
+        "type": "mentions"
+      }
+    ],
+    "events": [
+      {
+        "type": "visit",
+        "nodeId": "one:u",
+        "turn": 1,
+        "kind": "user_interest"
+      }
+    ]
+  },
+  "selected": {
+    "selected": [
+      {
+        "id": "two:u",
+        "kind": "message",
+        "role": "user",
+        "text": "Vega port=0; enabled=false; label=\"null\"",
+        "turn": 1,
+        "scope": "one",
+        "score": 0.65,
+        "components": {
+          "relevance": 1,
+          "recency": 1,
+          "interest": 0,
+          "attention": 0,
+          "bridge": 0,
+          "rawVisits": 0
+        },
+        "rendered": "[two:u; user] Vega port=0; enabled=false; label=\"null\""
+      },
+      {
+        "id": "one:u",
+        "kind": "message",
+        "role": "user",
+        "text": "Vega port=8401; enabled=true",
+        "turn": 0,
+        "scope": "one",
+        "score": 0.5383705055741651,
+        "components": {
+          "relevance": 0.75,
+          "recency": 0.9170040432046712,
+          "interest": 0.28346868942621073,
+          "attention": 0,
+          "bridge": 0,
+          "rawVisits": 1
+        },
+        "rendered": "[one:u; user] Vega port=8401; enabled=true"
+      }
+    ],
+    "excluded": [],
+    "text": "[two:u; user] Vega port=0; enabled=false; label=\"null\"\n[one:u; user] Vega port=8401; enabled=true",
+    "usedBudget": 97,
+    "budget": 1000,
+    "strategy": "graph"
+  }
+}

@@ -22,7 +22,8 @@ public sealed class WorkspaceScout(YukiOptions options, LocalFileReader fileRead
         ".cs", ".csproj", ".sln", ".slnx", ".json", ".yml", ".yaml", ".md", ".sh", ".js", ".ts", ".html", ".css", ".sql", ".py", ".go", ".rs"
     };
 
-    public bool IsCodeTask(string task) => task.Contains("код", StringComparison.OrdinalIgnoreCase) ||
+    /// <summary>Classifies implementation work without interpreting subject words in a general explanation as file access.</summary>
+    public bool IsCodeTask(string task) => !ConversationRequestIntent.IsInformational(task) && (task.Contains("код", StringComparison.OrdinalIgnoreCase) ||
         task.Contains("code", StringComparison.OrdinalIgnoreCase) ||
         task.Contains("bug", StringComparison.OrdinalIgnoreCase) ||
         task.Contains("тест", StringComparison.OrdinalIgnoreCase) ||
@@ -30,7 +31,7 @@ public sealed class WorkspaceScout(YukiOptions options, LocalFileReader fileRead
         task.Contains("api", StringComparison.OrdinalIgnoreCase) ||
         task.Contains("файл", StringComparison.OrdinalIgnoreCase) ||
         task.Contains("file", StringComparison.OrdinalIgnoreCase) ||
-        task.Contains("refactor", StringComparison.OrdinalIgnoreCase);
+        task.Contains("refactor", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Compatibility projection for callers that only need the safe, relative file candidates.</summary>
     public IReadOnlyList<WorkspaceFileCandidate> CreateFileMap(string task) => CreateFileMapWithStatus(task).Candidates;

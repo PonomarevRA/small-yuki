@@ -75,6 +75,10 @@ public sealed class ChatContextBudgetEstimator(
             notice = "История не добавляется: для этого чата нет полного прошлого обмена, который поместился бы в безопасный лимит.";
         if (conversation.Summary is not null)
             notice += $" Сжато в выдержки: {conversation.Summary.TurnsCovered} обменов, {conversation.Summary.Content.Length} символов.";
+        if (conversation.Graph is { } graph)
+            notice = graph.FallbackReason is not null
+                ? "Граф временно недоступен: использована обычная история."
+                : $"Лабораторный граф: выбрано {graph.SelectedTurns} обменов из {graph.IndexedTurns} в индексе; вне индекса: {graph.UnindexedTurns}. Источники не являются проверенными фактами. Дополнительных вызовов модели нет.";
 
         return new ChatContextBudget(
             contextWindow,
@@ -97,7 +101,8 @@ public sealed class ChatContextBudgetEstimator(
             conversation.Turns.Count,
             conversation.Omission,
             conversation.Summary?.Content.Length ?? 0,
-            conversation.Summary?.TurnsCovered ?? 0);
+            conversation.Summary?.TurnsCovered ?? 0,
+            conversation.Graph);
     }
 
     private static int EstimateTokens(string value)

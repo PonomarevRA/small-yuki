@@ -9,6 +9,34 @@ namespace SmallYuki.Mcp.Tests;
 public sealed class TaskOrchestrationTests
 {
     [Fact]
+    public async Task A_host_selected_source_snapshot_can_answer_a_bare_abbreviation_without_clarification()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var options = Options(root);
+            var policy = new LocalPolicyStore(options);
+            var rules = new GlobalBehaviorRulesStore(options);
+            string? requestBody = null;
+            using var http = new HttpClient(new StubHandler(async request =>
+            {
+                requestBody = await request.Content!.ReadAsStringAsync();
+                return Response("XYZ означает очередь заданий.");
+            })) { BaseAddress = new Uri("http://127.0.0.1:8081/v1/") };
+            var manager = new ApprovedMcpClientManager(options, policy, NullLogger<ApprovedMcpClientManager>.Instance);
+            var project = new WorkspaceProject("synthetic", "Example", root, "", null, null, false, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+            var context = new WorkspaceProjectModelContext(new(project, "XYZ: очередь заданий для сервиса.", [], [], false), new([], null, 0, 256));
+            var service = new TaskOrchestrationService(new LlamaServerClient(http, options, rules),
+                new WorkspaceScout(options, new LocalFileReader(options, policy), policy), policy, new(options),
+                new(options, policy, manager, rules), runtimeOptions: options, projectContext: context);
+            await service.RunAsync("Что такое XYZ?", default);
+            Assert.Contains("XYZ: очередь заданий", ModelData(requestBody!));
+            Assert.DoesNotContain(YukiPromptCatalog.SubjectAreaInstruction, requestBody);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task Complex_orchestration_reports_only_fixed_host_stage_progress()
     {
         var root = CreateTemporaryDirectory();
@@ -47,8 +75,17 @@ public sealed class TaskOrchestrationTests
         }
     }
 
-    [Fact]
-    public async Task Bounded_general_task_runs_scope_then_one_worker_without_role_pipeline()
+    [Theory]
+    [InlineData("Составь короткое письмо клиенту")]
+    [InlineData("Расскажи как Codex может создавать игры на unreal")]
+    [InlineData("Что такое MWR?")]
+    [InlineData("Что такое code review?")]
+    [InlineData("Объясни архитектуру приложения простыми словами")]
+    [InlineData("Как работает авторизация через OAuth?")]
+    [InlineData("Почему небо голубое?")]
+    [InlineData("What is a deployment pipeline?")]
+    [InlineData("Какой пароль я указывал?")]
+    public async Task Bounded_general_task_runs_scope_then_one_worker_without_role_pipeline(string task)
     {
         var root = CreateTemporaryDirectory();
         try
@@ -70,7 +107,8 @@ public sealed class TaskOrchestrationTests
                 new InteractionHistoryStore(options),
                 new LocalYukiConfigurationReader(options, policy, externalMcp, behaviorRules));
 
-            var result = await service.RunAsync("Составь короткое письмо клиенту", CancellationToken.None);
+            Assert.False(service.RequiresStagedProgress(task));
+            var result = await service.RunAsync(task, CancellationToken.None);
 
             Assert.False(result.CodeTask);
             Assert.Empty(result.FileMap);

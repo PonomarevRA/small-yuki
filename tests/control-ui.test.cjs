@@ -26,7 +26,17 @@ function fixture(options = {}) {
       llamaServerReachable: false, modelQueue: { active: 0, waiting: 0, limit: 1 },
       modelSetup: options.modelSetup ?? { canChat: options.offline !== true, message: 'Fixture only' }
     };
-    else if (url === '/api/chats') body = [{ id: 'A', title: 'A' }, { id: 'B', title: 'B' }];
+    else if (url === '/api/chats') {
+      if (options.deferList && calls.filter(x=>x==='/api/chats').length > 1)
+        body = await new Promise(resolve=>{pending.list=resolve;});
+      else body = [{ id: 'A', title: 'A' }, { id: 'B', title: 'B' }];
+    }
+    else if (url.endsWith('/context-mode')) {
+      const id = url.split('/')[3];
+      if (options.deferMode) await new Promise(resolve => { pending.mode = resolve; });
+      if (options.failMode) return {ok:false,status:503,headers:{get:()=> 'application/json'},json:async()=>({detail:'Mode unavailable'})};
+      body = {id, title:id, contextMode:JSON.parse(config.body).mode};
+    }
     else if (url.endsWith('/context')) body = options.context ?? {};
     else if (url === '/api/task-runs/run-a/progress') body = {formatId:'task-run-progress/v1',status:'complete',stages:[],artifacts:[]};
     else if (url.startsWith('/api/task-runs/run-a/progress/events')) body=[];
@@ -72,6 +82,55 @@ test('direct answers remove the empty process row while real stages and partial 
       if (item.response.subchats.length) assert.match(f.doc.querySelector('.chat-run-details-content').textContent, /Проверка/);
     } finally { f.dom.window.close(); }
   }
+});
+
+test('graph mode is explicit and a late save cannot change another selected chat', async () => {
+  const f = fixture({deferMode:true});
+  try {
+    await tick();
+    const select=f.doc.getElementById('chat-context-mode');
+    assert.equal(select.value,'recent');
+    select.value='laboratory-graph'; select.dispatchEvent(new f.w.Event('change'));
+    await tick(); assert.equal(select.disabled,true);
+    f.doc.querySelectorAll('.chat-session-select')[1].click(); await tick();
+    assert.equal(select.value,'recent');
+    f.doc.querySelectorAll('.chat-session-select')[0].click(); await tick();
+    assert.equal(select.disabled,true);
+    // Even a programmatic change during a refresh/reselection cannot issue a second concurrent write.
+    select.value='recent'; select.dispatchEvent(new f.w.Event('change')); await tick();
+    assert.equal(f.calls.filter(x=>x.endsWith('/context-mode')).length,1);
+    f.doc.querySelectorAll('.chat-session-select')[1].click(); await tick();
+    f.pending.mode(); await tick();
+    assert.equal(select.value,'recent');
+    assert.doesNotMatch(f.doc.getElementById('chat-context-mode-feedback').textContent,/Сохраняю/);
+    f.doc.querySelectorAll('.chat-session-select')[0].click(); await tick();
+    assert.equal(select.value,'laboratory-graph');
+    assert.equal(f.calls.filter(x=>x==='/api/chat').length,0);
+  } finally { f.dom.window.close(); }
+});
+
+test('a failed graph-mode save restores the prior choice and shows the failure', async () => {
+  const f=fixture({failMode:true});
+  try {
+    await tick(); const select=f.doc.getElementById('chat-context-mode');
+    select.value='laboratory-graph'; select.dispatchEvent(new f.w.Event('change')); await tick();
+    assert.equal(select.value,'recent'); assert.equal(select.disabled,false);
+    assert.match(f.doc.getElementById('chat-context-mode-feedback').textContent,/Режим не изменён/);
+  } finally { f.dom.window.close(); }
+});
+
+test('a list refresh started before a mode save cannot undo the saved mode', async () => {
+  const f=fixture({deferList:true});
+  try {
+    await tick();
+    f.doc.getElementById('refresh-chat').click(); await tick();
+    const select=f.doc.getElementById('chat-context-mode');
+    select.value='laboratory-graph'; select.dispatchEvent(new f.w.Event('change')); await tick();
+    assert.equal(select.value,'laboratory-graph');
+    f.pending.list([{id:'A',title:'A',contextMode:'recent'},{id:'B',title:'B'}]); await tick();
+    assert.equal(select.value,'laboratory-graph');
+    assert.equal(f.calls.filter(x=>x.endsWith('/context-mode')).length,1);
+  } finally {f.dom.window.close();}
 });
 
 test('route identity, title, main focus and native modified link gesture', async () => {

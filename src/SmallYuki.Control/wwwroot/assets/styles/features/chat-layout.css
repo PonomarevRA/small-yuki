@@ -36,6 +36,9 @@ body:not(.native-ready):has(.view[data-view="chat"]:not([hidden])) .sidebar { mi
 .chat-composer-options-panel > strong { display:block; margin-block-end:.85rem; }
 .chat-composer-options-panel .mini-assistant-mode { display:flex; justify-content:space-between; gap:1rem; color:var(--muted); }
 .chat-composer-options-panel .mini-assistant-mode select { min-block-size:2.75rem; padding:.4rem .6rem; border-color:var(--line); border-radius:.6rem; font:inherit; color:var(--ink); background:var(--canvas); }
+/* Keep the native history picker usable when enlarged text needs its own line. */
+.chat-composer-options-panel label[for="chat-context-mode"] { flex-wrap:wrap; }
+.chat-composer-options-panel #chat-context-mode { min-inline-size:0; max-inline-size:100%; }
 .chat-composer-options-panel #chat-examples { margin-block-start:.75rem; }
 .chat-composer-options-panel #chat-examples > summary, .chat-composer-options-panel #chat-icon-options > summary { display:flex; align-items:center; min-block-size:2.75rem; margin:0; color:var(--ink); font-size:.82rem; cursor:pointer; }
 .chat-composer-options-panel .chat-help-panel { display:grid; gap:.6rem; padding:.65rem; border-radius:.6rem; background:var(--canvas); color:var(--muted); line-height:1.6; }

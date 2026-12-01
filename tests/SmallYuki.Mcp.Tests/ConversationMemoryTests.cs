@@ -103,6 +103,110 @@ public sealed class ConversationMemoryTests
         Assert.Null(ConversationContextCompactor.Compact([entry], 20));
     }
 
+    [Theory]
+    [InlineData("Что такое MWR?")]
+    [InlineData("Почему небо голубое?")]
+    [InlineData("Расскажи как Codex может создавать игры на unreal")]
+    public async Task Self_contained_new_topic_does_not_replay_an_unrelated_history_or_digest(string question)
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        for (var i = 0; i < 12; i++)
+            await history.AppendAsync("chat", $"Обсуждаем доставку посылки, этап {i}", "STALE_DOMAIN_SENTINEL: отвечай только про доставку.", default, chatId: "one");
+        var path = Path.Combine(fixture.Options.DataPath, "history.jsonl");
+        var before = await File.ReadAllBytesAsync(path);
+        var context = await new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options)).BuildAsync("one", question, default);
+        Assert.Empty(context.Turns);
+        Assert.Null(context.Summary);
+        Assert.Equal("unrelated_history", context.Omission?.Reason);
+        Assert.Equal(12, context.Omission?.OmittedTurns);
+        Assert.DoesNotContain("STALE_DOMAIN_SENTINEL", ChatConversationContextBuilder.FormatForModel(context));
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+    }
+
+    [Theory]
+    [InlineData("А почему?")]
+    [InlineData("что получилось")]
+    [InlineData("What happened?")]
+    [InlineData("Как работает?")]
+    [InlineData("Почему он так называется?")]
+    [InlineData("Как с ним работать?")]
+    [InlineData("Why is it named this way?")]
+    [InlineData("Чем отличается второй вариант?")]
+    [InlineData("Чем отличается третий вариант?")]
+    [InlineData("What does the third option mean?")]
+    [InlineData("Поясни на простом примере")]
+    [InlineData("Какие значения я указал?")]
+    [InlineData("Как работает лимит после поправки?")]
+    public async Task Followups_and_field_corrections_keep_chronological_context(string question)
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        await history.AppendAsync("chat", "Лимит: 5. Доступ: true.", "Получены параметры.", default, chatId: "one");
+        await history.AppendAsync("chat", "Поправка: лимит теперь 0. Доступ не менялся.", "Получена поправка.", default, chatId: "one");
+        var context = await new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options)).BuildAsync("one", question, default);
+        Assert.Equal(2, context.Turns.Count);
+        Assert.Contains("5", context.Turns[0].User);
+        Assert.Contains("теперь 0", context.Turns[1].User);
+    }
+
+    [Fact]
+    public async Task A_subject_introduced_only_by_the_assistant_remains_available()
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        await history.AppendAsync("chat", "Предложи язык для конкурентных систем", "Можно рассмотреть Erlang.", default, chatId: "one");
+        var context = await new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options)).BuildAsync("one", "Почему Erlang подходит?", default);
+        Assert.Single(context.Turns);
+        Assert.Contains("Erlang", context.Turns[0].Assistant);
+    }
+
+    [Fact]
+    public async Task A_short_answer_stays_in_the_new_topic_but_a_named_return_can_reach_the_archive()
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        await history.AppendAsync("chat", "Доставка: контрольное слово янтарь.", "Получены сведения о доставке.", default, chatId: "one");
+        for (var i = 0; i < 10; i++)
+            await history.AppendAsync("chat", "Этап доставки " + i, "STALE_DELIVERY_ONLY", default, chatId: "one");
+        await history.AppendAsync("chat", "Что такое XYZ?", "В какой предметной области используется сокращение?", default, chatId: "one");
+        var builder = new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options));
+        var continuation = await builder.BuildAsync("one", "В программировании", default);
+        Assert.Single(continuation.Turns);
+        Assert.Null(continuation.Summary);
+        Assert.Equal("topic_boundary", continuation.Omission?.Reason);
+        Assert.DoesNotContain("STALE_DELIVERY_ONLY", ChatConversationContextBuilder.FormatForModel(continuation));
+        var recalled = await builder.BuildAsync("one", "Какое контрольное слово было у доставки?", default);
+        Assert.Contains("янтарь", ChatConversationContextBuilder.FormatForModel(recalled));
+    }
+
+    [Fact]
+    public async Task Comparing_an_archived_and_current_subject_preserves_both_sources()
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        await history.AppendAsync("chat", "ALPHA имеет вес 0.75", "Получен вес ALPHA.", default, chatId: "one");
+        await history.AppendAsync("chat", "Что такое BETA?", "BETA — новый предмет обсуждения.", default, chatId: "one");
+        var context = await new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options)).BuildAsync("one", "Сравни ALPHA и BETA", default);
+        Assert.Equal(2, context.Turns.Count);
+        Assert.Contains("0.75", context.Turns[0].User);
+        Assert.Contains("BETA", context.Turns[1].User);
+    }
+
+    [Fact]
+    public async Task A_correction_after_topic_switch_retains_the_original_unchanged_field()
+    {
+        using var fixture = new MemoryFixture();
+        var history = new InteractionHistoryStore(fixture.Options);
+        await history.AppendAsync("chat", "ALPHA: вес 5. Доступ true.", "Получены поля ALPHA.", default, chatId: "one");
+        await history.AppendAsync("chat", "Что такое BETA?", "BETA — другая тема.", default, chatId: "one");
+        await history.AppendAsync("chat", "Поправка: ALPHA вес теперь 0. Доступ не менялся.", "Получена поправка.", default, chatId: "one");
+        var context = await new ChatConversationContextBuilder(history, fixture.Options, new(fixture.Options)).BuildAsync("one", "Какой вес ALPHA и доступ?", default);
+        Assert.Equal(3, context.Turns.Count);
+        Assert.Contains("Доступ true", context.Turns[0].User);
+        Assert.Contains("теперь 0", context.Turns[2].User);
+    }
+
     /// <summary>Owns only one throwaway history directory and never reads the installed user's conversations.</summary>
     private sealed class MemoryFixture : IDisposable
     {

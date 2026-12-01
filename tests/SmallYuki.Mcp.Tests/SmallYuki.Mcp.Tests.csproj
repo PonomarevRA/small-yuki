@@ -18,10 +18,12 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Content Include="../fixtures/context-graph/*.json" Link="fixtures/context-graph/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SmallYuki.Mcp\SmallYuki.Mcp.csproj" />
+    <ProjectReference Include="../../src/SmallYuki.ContextGraph/SmallYuki.ContextGraph.csproj" />
     <ProjectReference Include="../../src/SmallYuki.Control/SmallYuki.Control.csproj" />
     <ProjectReference Include="../../tools/SmallYuki.Observability.Probe/SmallYuki.Observability.Probe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

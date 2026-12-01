@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../SmallYuki.ContextGraph/SmallYuki.ContextGraph.csproj" />
     <ProjectReference Include="../SmallYuki.Observability/SmallYuki.Observability.csproj" />
     <PackageReference Include="LanceDB" Version="2.5.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.2" />

@@ -214,9 +214,11 @@ public sealed class TaskOrchestrationService(
                                        (conversationContext is null ? string.Empty : ChatConversationContextBuilder.FormatForModel(conversationContext));
             if (!scope.IsComplex)
             {
+                var instruction = projectContext is null && ConversationRequestIntent.NeedsSubjectArea(normalizedTask, conversationContext)
+                    ? YukiPromptCatalog.SubjectAreaInstruction : YukiPromptCatalog.ChatInstruction;
                 var worker = await AskFinalAnswerAsync(
                 "Worker (simple)",
-                YukiPromptCatalog.WorkerInstruction,
+                instruction,
                 $"Task:\n{normalizedTask}\n\nScope decision:\n{scope.Decision}{configurationContext}",
                 normalizedTask,
                 cancellationToken,

@@ -9,6 +9,26 @@ namespace SmallYuki.Mcp;
 public sealed class ChatSessionStore(YukiOptions options)
 {
     public const string LegacyChatId = "legacy";
+
+    /// <summary>Persists an explicit per-chat retrieval mode; it changes neither the model nor the saved conversation.</summary>
+    public async Task<LocalChatSession?> SetContextModeAsync(string chatId, string mode, CancellationToken token)
+    {
+        var id = RequireId(chatId);
+        if (mode is not ("recent" or "laboratory-graph")) throw new ArgumentException("Unknown context mode.", nameof(mode));
+        await _gate.WaitAsync(token);
+        try
+        {
+            var sessions = await ReadNoLockAsync(token);
+            var index = sessions.FindIndex(s => s.Id == id);
+            if (index < 0 && id == LegacyChatId) { sessions.Add(CreateLegacySession()); index = sessions.Count - 1; }
+            if (index < 0) return null;
+            var updated = sessions[index] with { ContextMode = mode };
+            sessions[index] = updated;
+            await SaveNoLockAsync(sessions, token);
+            return updated;
+        }
+        finally { _gate.Release(); }
+    }
     private const int TitleLimit = 80;
     private readonly string _path = Path.Combine(options.DataPath, "normal-chats.json");
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -57,7 +77,7 @@ public sealed class ChatSessionStore(YukiOptions options)
         var normalized = RequireId(chatId);
         if (normalized == LegacyChatId)
         {
-            return CreateLegacySession();
+            return await FindAsync(normalized, cancellationToken);
         }
 
         await _gate.WaitAsync(cancellationToken);
@@ -92,11 +112,6 @@ public sealed class ChatSessionStore(YukiOptions options)
     public async Task<bool> DeleteAsync(string chatId, CancellationToken cancellationToken)
     {
         var normalized = RequireId(chatId);
-        if (normalized == LegacyChatId)
-        {
-            return true;
-        }
-
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -107,7 +122,7 @@ public sealed class ChatSessionStore(YukiOptions options)
                 await SaveNoLockAsync(sessions, cancellationToken);
             }
 
-            return removed > 0;
+            return removed > 0 || normalized == LegacyChatId;
         }
         finally
         {

@@ -104,7 +104,8 @@ public sealed record LocalChatSession(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? ProjectId = null,
-    McpWorkflowScope? McpScope = null);
+    McpWorkflowScope? McpScope = null,
+    string ContextMode = "recent");
 
 /// <summary>
 /// Conservative, deterministic context-window estimate. Token values are estimates, not tokenizer telemetry.
@@ -132,4 +133,5 @@ public sealed record ChatContextBudget(
     int SelectedConversationTurns = 0,
     ChatConversationContextOmission? ConversationOmission = null,
     int CompactedConversationCharacters = 0,
-    int CompactedConversationTurns = 0);
+    int CompactedConversationTurns = 0,
+    ConversationGraphReceipt? Graph = null);

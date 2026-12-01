@@ -1,0 +1,11 @@
+{
+  "source": "yuki-context-graph-lab/packages/context-graph",
+  "packageVersion": "0.7.0",
+  "modules": {
+    "schema.mjs": "5f10dca7786fc46eebac40ad5ef58c9fd1ed4e4fd8d201061b17ac804173dc26",
+    "text.mjs": "4debf05d466b11a324573f128b714f3080a31740aaed1e0df328dfe28b34bbd0",
+    "context.mjs": "fc03d4159ab019e2c9523bc4f50816b4678c3892a0c8ca8c6559b348bb319bba",
+    "retrieval.mjs": "a85c3d5c5bd6cea4465c503b73761491815b3a6e397797e222e90bcf65a15d61"
+  },
+  "hostBridge": "Modules/chat-bridge.mjs is the Yuki adapter, not upstream lab code"
+}

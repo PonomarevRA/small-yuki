@@ -40,6 +40,9 @@ public static class TaskScenarioSelector
             return SelectManual(text);
         }
 
+        if (ConversationRequestIntent.IsInformational(text))
+            return new(TaskScenarioSelectionSource.Orchestration, null, text, "An explanation is not a request to execute the scenario it mentions.");
+
         var matches = AutoKeywords
             .Where(pair => pair.Value.Any(keyword => ContainsKeyword(text, keyword)))
             .Select(pair => pair.Key)
